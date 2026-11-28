@@ -1,49 +1,47 @@
 # Pipe RPC Bridge
 
-A Java client for Pi's stdio RPC on Linux.
+A Java client for Pi’s Linux stdio RPC. It multiplexes requests in one Pi session, tracks tool outcomes across cancellation or disconnect, and can run a session in a systemd unit that reclaims its process tree. An optional HTTP relay lets an account check or cancel its own device sessions.
 
-Run Pi as a subprocess, request its session state and message history, and verify that the process exits cleanly. The client keeps diagnostics separate from JSONL responses and applies a deadline to the exchange.
+Java 通过 Linux 管道与 Pi 通信，支持同一会话并发、工具取消与断线处理、进程树回收，以及按账号查询和取消设备会话。[中文文档](README_ZH.md)
 
-English | [中文](README_ZH.md)
-
-[Quick start](#quick-start) · [Verification](#verification) · [Technical guide](docs/guide.zh-CN.md)
-
-![Java sends requests on stdin, reads responses and events from stdout, and drains stderr on a separate thread](docs/images/stdio-flow.png)
+![Java sends requests on stdin, reads responses and events from stdout, and drains stderr independently](docs/images/stdio-flow.png)
 
 ## Quick start
 
-Use Linux or WSL with JDK 17 or newer, Bash, `curl`, and GNU coreutils. Python 3.7 or newer runs the local fixtures. The first build downloads checksum-pinned Jackson JARs from Maven Central.
+From the repository root on Linux or WSL, use JDK 17+, Bash, GNU coreutils, curl, and Python 3. The first build downloads Jackson JARs from Maven Central and verifies their SHA-256 checksums. The following checks use local fixtures.
 
 ```bash
 bash verify.sh
+python3 tests/session_checks.py
+python3 tests/remote_checks.py
 ```
 
-If Pi is on `PATH`, pass its executable path to include a real subprocess check. The check uses an isolated Pi configuration directory and Pi's `--no-session` and `--offline` options. It only sends `get_state` and `get_messages`.
-
-```bash
-bash verify.sh "$(command -v pi)"
-```
-
-To install the verified Pi version into an isolated prefix, use Node.js 22.19 or newer.
+To include a real Pi process, use Pi 1.6.1 on your PATH or install it into a temporary directory with Node.js 22.19+. The tool test uses Pi’s offline scripted model and a local receipt file. It needs no model account. [Pi package manifest](https://github.com/earendil-works/pi/blob/v1.6.1/packages/coding-agent/package.json)
 
 ```bash
 pi_prefix=$(mktemp -d)
 npm install --prefix "$pi_prefix" --ignore-scripts @earendil-works/pi-coding-agent@1.6.1
-bash verify.sh "$pi_prefix/node_modules/.bin/pi"
+pi_bin="$pi_prefix/node_modules/.bin/pi"
+bash verify.sh "$pi_bin"
+python3 tests/session_checks.py "$pi_bin"
+python3 tests/tool_checks.py "$pi_bin"
+python3 tests/remote_checks.py "$pi_bin"
 ```
 
-Requirements for the npm package are specified in [Pi's package manifest](https://github.com/earendil-works/pi/blob/v1.6.1/packages/coding-agent/package.json).
+## What each check establishes
 
-## Verification
+| Scenario | Observable result |
+| --- | --- |
+| Concurrent requests in one session | Eight Java callers share one real Pi process. The state replies identify one session. A fixture holds all eight requests, returns them in reverse order, and interleaves events. Unknown response IDs, event-buffer overflow, and EOF with replies outstanding surface as errors. [Session checks](tests/SessionChecks.java) |
+| Tool cancellation or disconnect | Pi executes a local tool through its real event loop. Cancelling before a write leaves no receipt. Cancelling after the write can leave a receipt even when the tool reports an error. Losing the connection before the end event leaves the client with an unknown outcome. [Nine tool checks](docs/tool-execution.zh-CN.md) |
+| JVM exit and process-tree cleanup | The launcher gives each JVM its own systemd user service. On normal exit, SIGTERM, or SIGKILL, systemd reclaims descendants in the service cgroup, including a detached child that ignores SIGTERM. The peer service completes its own requests. [Launcher](scripts/run-session.sh) · [Tree checks](tests/tree_checks.py) |
 
-The suite runs 20 subprocess scenarios and three entry-point checks. The Linux fixtures exercise fragmented UTF-8 and CRLF records, interleaved events, invalid and incomplete frames, response validation, and process shutdown. One child floods stderr before it replies. Another ignores the termination signal. The suite checks each exit status, the expected output, and direct-child cleanup.
+For the process-tree check, use a running systemd 254+ user manager with cgroup v2, Python 3.9+ on a kernel with pidfd support, and access to your user service journal. Run `bash build.sh`, then `python3 tests/tree_checks.py`. To use the same supervisor with Pi, run `bash scripts/run-session.sh --pi "$pi_bin"`. A direct Java invocation manages its immediate child. [Technical guide](docs/guide.zh-CN.md) · [Validation results](docs/validation.zh-CN.md)
 
-The Pi 1.6.1 integration check queries a fresh session in WSL Ubuntu and verifies an idle state, zero messages, and a clean exit. Concurrent callers, provider-backed prompts, and recovery after host failure require separate integration tests. See the [coverage summary and deployment scenarios](docs/guide.zh-CN.md#验证边界与部署场景).
+## Account and device control
 
-## Implementation
+Register each device, its owner, and separate account and device credentials in the relay configuration. An authenticated account can list its devices, read a device’s current state, and forward at most one cancellation to Pi per session instance (epoch). Read the epoch from the state response before cancelling. A restarted device endpoint creates a new epoch and rejects the old one. An accepted cancellation confirms that Pi answered the command. Use the tool result or its receipt to establish whether a write occurred.
 
-- [Java client](src/main/java/bridge/rpc/PipeRpcBridge.java) starts the child, reads and matches responses, and manages shutdown.
-- [Python fixture](worker.py) serves two state queries and reproduces I/O and process failures.
-- [Technical guide](docs/guide.zh-CN.md) covers the protocol, Linux pipe semantics, diagnostics, and deployment considerations in Chinese.
+Both the relay and device endpoint listen on loopback. Connect separate machines using an externally configured HTTPS reverse proxy or authenticated tunnel. The tests run separate JVMs on one Linux host. They verify that another account cannot cancel an active tool, that the owning account can, and that the relay rejects untrusted certificates and hostnames that fail verification. [Local TLS check](tests/tls_checks.py) · [Setup and HTTP examples](docs/remote-control.zh-CN.md) · [Validation results](docs/validation.zh-CN.md)
 
-The client sends one request at a time and manages the direct child process. See the [Pi RPC reference](https://github.com/earendil-works/pi/blob/v1.6.1/packages/coding-agent/docs/rpc.md) for the upstream protocol.
+Run the full suite with `bash scripts/verify-all.sh "$(command -v pi)"` on a Linux host with the user service manager, OpenSSL and the JDK tools available.

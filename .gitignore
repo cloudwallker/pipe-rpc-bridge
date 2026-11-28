@@ -3,3 +3,7 @@ __pycache__/
 /.pi/
 .env
 .env.*
+/bindings.json
+*.key
+*.jks
+*.p12

@@ -23,4 +23,4 @@ fetch_jar jackson-core 2.21.9 755ce7fe06e54a8d61ce52f91d39324da17a854ff8debbb0c5
 fetch_jar jackson-annotations 2.21 53ca085f4a150f703f49e1aabd935bd03b43e1ea3d55d135438292af22cef56b
 
 javac --release 17 -encoding UTF-8 -cp 'target/lib/*' -d target/classes \
-    src/main/java/bridge/rpc/PipeRpcBridge.java
+    src/main/java/bridge/rpc/*.java
