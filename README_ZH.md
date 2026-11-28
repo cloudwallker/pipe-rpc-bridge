@@ -8,7 +8,7 @@
 
 [快速开始](#快速开始) · [验证范围](#验证范围) · [完整技术指南](docs/guide.zh-CN.md)
 
-![Java 写入 Pi stdin，从 stdout 读取 JSONL，将 stderr 重定向到临时文件](docs/images/stdio-flow.png)
+![Java 通过 stdin 发送命令，从 stdout 读取响应与事件，另用线程持续读取 stderr](docs/images/stdio-flow.png)
 
 ## 快速开始
 
@@ -36,7 +36,9 @@ npm 安装的环境要求见 [Pi 包清单](https://github.com/earendil-works/pi
 
 ## 验证范围
 
-脚本覆盖九个夹具场景，包括事件穿插、大量 stderr、关闭输入后继续输出、请求超时、提前退出、stdout 格式错误、响应 ID 不匹配和 RPC 失败。每项同时检查直接子进程已退出。真实 Pi 1.6.1 验证会话空闲、消息列表为空和正常退出。
+脚本运行 20 个子进程场景和 3 个入口检查。Linux 测试夹具覆盖 UTF-8 跨次写入、CRLF 分帧、事件穿插、损坏或截断的消息、响应字段校验和进程退出。部分夹具在响应前大量写入 stderr，或在超时后忽略终止信号。脚本核对退出码、预期输出以及直接子进程的回收结果。
+
+真实 Pi 1.6.1 联调在 WSL Ubuntu 中查询新建会话，验证会话空闲、消息列表为空和进程正常退出。多调用方并发、真实模型任务与宿主异常退出的验证条件见[验证边界与部署场景](docs/guide.zh-CN.md#验证边界与部署场景)。
 
 ## 代码入口
 

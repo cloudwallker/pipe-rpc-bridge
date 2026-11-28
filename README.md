@@ -8,7 +8,7 @@ English | [中文](README_ZH.md)
 
 [Quick start](#quick-start) · [Verification](#verification) · [Technical guide](docs/guide.zh-CN.md)
 
-![Java sends JSONL to Pi stdin, receives JSONL from stdout, and redirects stderr to a temporary file](docs/images/stdio-flow.png)
+![Java sends requests on stdin, reads responses and events from stdout, and drains stderr on a separate thread](docs/images/stdio-flow.png)
 
 ## Quick start
 
@@ -36,7 +36,9 @@ Requirements for the npm package are specified in [Pi's package manifest](https:
 
 ## Verification
 
-The suite checks nine fixture scenarios, including event interleaving, heavy stderr output, shutdown output, a request deadline, early process exit, malformed stdout, an incorrect response ID, and an RPC error. It checks that each direct child has exited. With Pi 1.6.1, the real check verifies an idle session, zero messages, and a clean exit.
+The suite runs 20 subprocess scenarios and three entry-point checks. The Linux fixtures exercise fragmented UTF-8 and CRLF records, interleaved events, invalid and incomplete frames, response validation, and process shutdown. One child floods stderr before it replies. Another ignores the termination signal. The suite checks each exit status, the expected output, and direct-child cleanup.
+
+The Pi 1.6.1 integration check queries a fresh session in WSL Ubuntu and verifies an idle state, zero messages, and a clean exit. Concurrent callers, provider-backed prompts, and recovery after host failure require separate integration tests. See the [coverage summary and deployment scenarios](docs/guide.zh-CN.md#验证边界与部署场景).
 
 ## Implementation
 

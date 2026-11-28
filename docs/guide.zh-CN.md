@@ -16,7 +16,7 @@ java -cp 'target/classes:target/lib/*' bridge.rpc.PipeRpcBridge --fixture normal
 bash verify.sh
 ```
 
-正常运行会打印子进程 PID。随后输出 `get_state OK, isStreaming=false`、`get_messages OK, messages=0` 和 `child exit=0, stderr bytes=0`。`verify.sh` 运行九个本地场景，检查退出码、关键输出和直接子进程的 PID 是否已退出。
+正常运行会打印子进程 PID。随后输出 `get_state OK, isStreaming=false`、`get_messages OK, messages=0` 和 `child exit=0, stderr bytes=0`。`verify.sh` 用本地子进程构造协议与进程故障，检查退出码、关键输出以及直接子进程是否已退出。
 
 ### 接入 Pi 1.6.1
 
@@ -49,14 +49,14 @@ printf 'hello\nworld\n' | wc -l
 | 子进程端 | Java 父进程端 | 内容 |
 | --- | --- | --- |
 | stdin `0` | `child.outputWriter(UTF_8)` 写入 | RPC 命令 |
-| stdout `1` | `child.inputReader(UTF_8)` 读取 | RPC 响应和事件 |
-| stderr `2` | `ProcessBuilder.redirectError(...)` 定向到临时文件 | 诊断日志 |
+| stdout `1` | 从 `child.getInputStream()` 严格解码 UTF-8 | RPC 响应和事件 |
+| stderr `2` | 独立线程读取 `child.getErrorStream()` | 持续消费诊断输出，累计字节数并丢弃正文 |
 
 管道缓冲区的容量有限。写端在缓冲区满时等待，直到读端消耗足够的数据。读端在缓冲区空且仍有写端时等待。所有写端关闭后，读端先读完剩余数据，再看到 EOF。若读端全部关闭，写端会收到 `SIGPIPE` 或得到 `EPIPE`。只等待进程退出可能卡在写满的管道上。提前关闭 stdout 的读端可能打断子进程退出前的最后一次写入。 [Linux pipe(7)](https://man7.org/linux/man-pages/man7/pipe.7.html)
 
 ## Pi RPC 的 JSONL 消息
 
-管道只传字节，Pi 用 LF（`\n`）标记一条 UTF-8 JSON 记录的结束。在 Java 端写入一条紧凑 JSON 和 LF 后立刻 `flush()`，才能及时把数据交给管道。读取时按 LF 切分，保留 JSON 字符串里的 Unicode 行分隔符。 [Pi 1.6.1 RPC 规范](https://github.com/earendil-works/pi/blob/v1.6.1/packages/coding-agent/docs/rpc.md)
+Pi 使用 UTF-8 JSONL。一条响应可能分成多次写入，一次读取也可能返回多个事件加一条响应。Java 写完 JSON 和 LF（`\n`）后调用 `flush()`。读端允许一个 UTF-8 字符横跨多次读取，在 LF 处切出一帧。CRLF 也可解析，JSON 字符串内部的 Unicode 行分隔符会保留。客户端将非法 UTF-8 和 EOF 前未遇到 LF 的半帧分别报告为编码错误和帧截断。 [Pi 1.6.1 RPC 规范](https://github.com/earendil-works/pi/blob/v1.6.1/packages/coding-agent/docs/rpc.md)
 
 以下是两条请求，依次写入子进程 stdin。
 
@@ -83,10 +83,10 @@ printf 'hello\nworld\n' | wc -l
 
 ## Java 实现路径
 
-1. `PipeRpcBridge.run()` 解析 `--fixture` 或 `--pi`，把可执行文件和参数逐项传给 `ProcessBuilder`，重定向 stderr，并打印子进程 PID。 [PipeRpcBridge.java](../src/main/java/bridge/rpc/PipeRpcBridge.java)
-2. `exchange()` 在单个工作线程里运行。`query()` 先发 `get_state`，收到响应后再发 `get_messages`。`ReplyReader` 按 LF 读帧、验证响应的 `id`、`command` 和 `success`，跳过等待响应期间的事件，并限制单条记录的 Java 字符数。
+1. `PipeRpcBridge.run()` 解析 `--fixture` 或 `--pi`，把可执行文件和参数逐项传给 `ProcessBuilder`。启动后打印子进程 PID，并让一个独立线程持续排空 stderr。 [PipeRpcBridge.java](../src/main/java/bridge/rpc/PipeRpcBridge.java)
+2. `exchange()` 在工作线程里运行。`query()` 先发 `get_state`，收到响应后再发 `get_messages`。`ReplyReader` 检查响应的 `id`、`command` 和布尔型 `success`。等待期间读到的事件会计数后跳过。每帧最多 262,144 个 Java UTF-16 代码单元，非 BMP 字符占两个单元。
 3. 两条命令都成功后，`exchange()` 关闭子进程 stdin，随后持续读取并丢弃余下 stdout，直到 EOF。这让 Pi 有机会完成退出处理并写出末尾数据。
-4. 主线程为交换过程设定 12 秒时限，包含写请求、等响应和读完退出数据。超时测试夹具把时限缩短到 1.2 秒。随后有界等待进程结束并检查退出码。异常路径先请求终止，再按需强制终止。stderr 临时文件在运行完成后清理，成功时输出文件字节数。
+4. 主线程为 RPC 交换设定 12 秒时限，包含写请求、等响应和读完退出数据。超时类夹具使用 1.2 秒时限。随后有界等待进程结束并检查退出码。异常路径先请求终止，再按需强制终止。单独的 stderr 读线程以固定内存持续排空管道，成功时报告累计字节数。
 
 ## 故障对照
 
@@ -96,13 +96,24 @@ printf 'hello\nworld\n' | wc -l
 | --- | --- | --- |
 | `normal` | 空闲状态和空消息列表 | 请求、响应与优雅退出 |
 | `event` | `events skipped=1` | 响应之前出现事件时仍按 `id` 匹配 |
-| `busy-stderr` | `stderr bytes=524288` | 512 KiB 诊断数据走独立临时文件 |
+| `busy-stderr` | `stderr bytes=524288` | 子进程在首次回复前写 512 KiB 日志，读线程持续排空 stderr |
 | `shutdown-output` | `child exit=0` | stdin EOF 后仍消费子进程最后写出的数据 |
 | `timeout` | `session timed out` | 子进程不响应时触发时限和清理 |
 | `early-exit` | `stdout EOF; child exit=7` | 读到 EOF 时保留子进程退出信息 |
 | `invalid-json` | `invalid JSON on stdout` | 排查日志误写到协议流、JSON 格式或分帧 |
 | `wrong-id` | `unexpected Pi RPC response id` | 检查响应是否对应当前请求 |
-| `command-error` | `Pi RPC command failed: get_messages` | 区分协议中的命令失败与子进程退出 |
+| `command-error` | `Pi RPC command failed: get_messages` | Pi 明确返回 `success:false` |
+| `split-crlf` | `messages=2`、`events skipped=2` | 多字节 UTF-8 跨次写入，两条事件相邻，CRLF 分帧 |
+| `invalid-utf8` | `invalid UTF-8 on stdout` | 消息内存在非法 UTF-8 字节 |
+| `oversize` | `Pi RPC record exceeded` | 一条持续增长且尚无换行符的消息触及长度上限 |
+| `truncated` | `truncated Pi RPC record` | 已经读到部分帧，子进程在 LF 前关闭 stdout |
+| `wrong-command` | `unexpected Pi RPC response command` | ID 正确但应答的命令名与请求不符 |
+| `missing-success`、`invalid-success` | `invalid success field` | 区分缺失、类型错误和显式的布尔 `false` |
+| `missing-messages`、`invalid-streaming` | `get_messages omitted messages array` 或 `get_state omitted boolean isStreaming` | 校验两种成功响应各自的数据字段 |
+| `term-resistant` | `session timed out`，直接子进程已退出 | 忽略 SIGTERM 的子进程被强制终止 |
+| `late-exit` | `child exited with status 7` | 两次 RPC 都收到成功响应，仍保留进程最终失败状态 |
+
+验证脚本还单独检查夹具收到未知模式名、Pi 可执行文件缺失和文件缺少执行权限。环境错误发生在创建 Pi 子进程前，可以先从文件路径、权限与启动参数定位。
 
 ## Linux 排查顺序
 
@@ -123,11 +134,18 @@ printf 'hello\nworld\n' | wc -l
 
 4. 进程仍存活但请求无响应时，沿数据方向依次检查写入末尾的 LF、`flush()`、对 stdout 的持续消费，以及下游是否在等待更多数据。若日志出现在 stdout，先把它移到 stderr。若长期看不到 EOF，检查是否有后代进程仍持有管道写端。
 
-## 生产环境需要扩展的地方
+## 验证边界与部署场景
 
-- 本实现只有两个串行查询。长会话可以用持续运行的 stdout 读循环，按 `id` 关联待响应请求，单独向使用方派发事件。为写入队列和事件缓冲设置容量，并在 EOF 或异常退出时完成所有待响应请求。
-- Java 回收直接子进程。需要管理后代时，在部署层明确进程组或 systemd 服务单元的边界，规划父进程退出时的回收方式。
-- stderr 当前写入临时文件。长期运行时应限制日志容量，并明确保留期限和可供排障的上下文。
-- 当前进程继承启动环境和工作目录。部署时应指定工作目录、环境变量和可执行文件来源，并按服务所需权限运行。
+| 范围 | 目前的证据 | 扩展时如何验收 |
+| --- | --- | --- |
+| 两条只读命令 | 真实 Pi 1.6.1 在 WSL Ubuntu 中回答 `get_state` 和 `get_messages`，新会话空闲并正常退出。 | 固定目标 Pi 版本，分别验证已有会话、大消息列表和版本升级后的数据结构。 |
+| 独立会话并行启动 | 在 WSL Ubuntu 上额外同时运行了三个 Java 客户端，每个客户端各自启动 Pi 1.6.1，使用独立的工作目录和配置目录。工作目录及可执行文件路径包含空格和中文。三次均收到两条查询响应，直接子进程均已退出。 | 在目标服务账户下复测实际安装路径、字符集和并发数量，并记录启动延迟及资源占用。 |
+| 管道及协议故障 | 上表中的行为由本地夹具触发，可逐项复现。 | 为真实业务选择帧长和请求期限。如果消息列表超过当前 262,144 单元的上限，调用会失败。 |
+| 多调用方、乱序响应和事件 | 当前每次仅有一个请求在途，`events skipped` 表示读到并跳过的事件数。 | 用唯一 ID 关联待响应请求。让两个响应以相反顺序到达，并在两者之间插入事件。验证调用方只收到自己的响应，慢订阅者不会拖住整个 stdout 读循环。 |
+| 断连和重试 | EOF、提前退出和超时会结束本次查询。客户端没有自动重发。 | 让子进程在接收命令后、回复前退出。读取操作可在明确的新会话中重查。对会触发工具或写入的命令，先核实原操作结果，再按操作幂等约定决定是否重试。请求 ID 只用于匹配响应。 |
+| 真实模型、工具与长会话 | 上文的 `prompt` 应答及 `agent_settled` 语义来自上游文档。真实联调仅使用状态查询。 | 在受控模型和测试工具上分别验证接受、流式输出、工具失败、取消及最终结果，记录会话和工具的终态。 |
+| 宿主中断与后代进程 | 正常和故障路径检查 Java 启动的直接子进程。 | 在独立服务单元中终止 JVM，并模拟后代持有管道写端。核对所有后代的退出、文件描述符释放和服务重启行为。 |
+| 资源和运行环境 | 单帧长度有上限，stderr 只计数。当前进程继承启动环境和工作目录。 | 在目标发行版、容器和服务账户下核对可执行文件与权限。用预期的并发和输出速率测量内存、CPU、文件描述符、响应耗时及日志保留需求。 |
+
 
 进一步阅读可以从 Pi 1.6.1 的消息类型和分帧实现开始，再对照两端如何启动、收发与关闭。 [协议类型](https://github.com/earendil-works/pi/blob/v1.6.1/packages/coding-agent/src/modes/rpc/rpc-types.ts) · [LF 分帧](https://github.com/earendil-works/pi/blob/v1.6.1/packages/coding-agent/src/modes/rpc/jsonl.ts) · [RPC 服务端](https://github.com/earendil-works/pi/blob/v1.6.1/packages/coding-agent/src/modes/rpc/rpc-mode.ts) · [TypeScript RPC 客户端](https://github.com/earendil-works/pi/blob/v1.6.1/packages/coding-agent/src/modes/rpc/rpc-client.ts)
