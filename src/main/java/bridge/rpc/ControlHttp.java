@@ -60,14 +60,11 @@ final class ControlHttp {
         server.setExecutor(workers);
         server.createContext("/", exchange -> {
             try (exchange) {
-                var headers = exchange.getRequestHeaders();
-                String length = headers.getFirst("Content-Length");
-                boolean hasBody = headers.containsKey("Transfer-Encoding") || (length != null && !length.equals("0"));
-                if (exchange.getRequestURI().getRawQuery() != null || hasBody) {
-                    error(exchange, 400, "unexpected query or body");
-                    return;
+                try {
+                    handler.handle(exchange);
+                } catch (TaskHttp.Problem rejected) {
+                    error(exchange, rejected.status(), rejected.getMessage());
                 }
-                handler.handle(exchange);
             }
         });
         server.start();

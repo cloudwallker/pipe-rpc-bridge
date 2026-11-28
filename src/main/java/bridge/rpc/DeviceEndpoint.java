@@ -10,6 +10,7 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Supplier;
 
 import static bridge.rpc.ControlHttp.*;
 
@@ -19,14 +20,21 @@ public final class DeviceEndpoint {
     private final String credential;
     private final String epoch = UUID.randomUUID().toString();
     private final AtomicBoolean abortDispatched = new AtomicBoolean();
+    private final DeviceTasks tasks;
 
     public DeviceEndpoint(PiRpcSession session, String device, String credential) {
+        this(session, device, credential, null);
+    }
+
+    private DeviceEndpoint(PiRpcSession session, String device, String credential,
+                           Supplier<ProcessBuilder> taskProcess) {
         if (!device.matches(ID) || credential == null || !credential.matches("[A-Za-z0-9_-]{32,256}")) {
             throw new IllegalArgumentException("Invalid device binding");
         }
         this.session = session;
         this.device = device;
         this.credential = credential;
+        this.tasks = taskProcess == null ? null : new DeviceTasks(device, epoch, taskProcess);
     }
 
     public void handle(HttpExchange exchange) throws IOException {
@@ -35,6 +43,12 @@ public final class DeviceEndpoint {
             return;
         }
         String path = exchange.getRequestURI().getRawPath();
+        var taskRoute = TaskHttp.route(path);
+        if (taskRoute != null) {
+            handleTask(exchange, taskRoute);
+            return;
+        }
+        TaskHttp.noBodyOrQuery(exchange);
         String base = DEVICE_PATH + "/" + device;
         String method = exchange.getRequestMethod();
         boolean state = method.equals("GET") && path.equals(base + "/state");
@@ -44,6 +58,15 @@ public final class DeviceEndpoint {
                 error(exchange, 409, "stale session");
             } else {
                 error(exchange, 404, "unknown route");
+            }
+            return;
+        }
+        if (tasks != null && tasks.busy()) {
+            if (state) {
+                reply(exchange, 200, JSON.createObjectNode().put("device", device).put("session", epoch)
+                        .put("isStreaming", true));
+            } else {
+                error(exchange, 409, "use the active task's cancel route");
             }
             return;
         }
@@ -90,6 +113,39 @@ public final class DeviceEndpoint {
         reply(exchange, 200, result);
     }
 
+    private void handleTask(HttpExchange exchange, TaskHttp.Route route) throws IOException {
+        if (tasks == null || !device.equals(route.device())) {
+            error(exchange, 404, "unknown task endpoint");
+            return;
+        }
+        if (!epoch.equals(route.epoch())) {
+            error(exchange, 409, "stale session");
+            return;
+        }
+        try {
+            String owner = TaskHttp.principal(exchange);
+            var input = TaskHttp.read(exchange, route);
+            JsonNode output = switch (route.action()) {
+                case SUBMIT -> tasks.submit(owner, route.task(), input.prompt());
+                case EVENTS -> tasks.events(owner, route.task(), input.after());
+                case RESULT -> tasks.result(owner, route.task());
+                case CANCEL -> tasks.cancel(owner, route.task());
+            };
+            reply(exchange, route.action() == TaskHttp.Action.SUBMIT ? 202 : 200, output);
+        } catch (DeviceTasks.Problem problem) {
+            error(exchange, problem.status(), problem.getMessage());
+        }
+    }
+
+    private static ProcessBuilder piProcess(String executable) {
+        var builder = new ProcessBuilder(executable, "--mode", "rpc", "--no-session", "--offline",
+                "--no-tools", "--no-extensions", "--no-mcp", "--no-skills", "--no-prompt-templates",
+                "--no-context-files", "--no-approve", "--system-prompt",
+                "Respond to the user's text request using the information supplied in the conversation.");
+        builder.environment().remove("PI_DEVICE_CREDENTIAL");
+        return builder;
+    }
+
     private static void drainStandaloneEvents(PiRpcSession session) {
         var idleWait = Duration.ofDays(1);
         while (!Thread.currentThread().isInterrupted()) {
@@ -111,13 +167,9 @@ public final class DeviceEndpoint {
             throw new IllegalArgumentException("Usage: DeviceEndpoint DEVICE PORT PI_EXECUTABLE");
         }
         String credential = secret("PI_DEVICE_CREDENTIAL");
-        var builder = new ProcessBuilder(args[2], "--mode", "rpc", "--no-session", "--offline", "--no-tools",
-                "--no-extensions", "--no-mcp", "--no-context-files", "--no-approve");
-        // The HTTP pairing credential belongs to the endpoint alone.
-        builder.environment().remove("PI_DEVICE_CREDENTIAL");
-        var session = new PiRpcSession(builder);
+        var session = new PiRpcSession(piProcess(args[2]));
         try {
-            var endpoint = new DeviceEndpoint(session, args[0], credential);
+            var endpoint = new DeviceEndpoint(session, args[0], credential, () -> piProcess(args[2]));
             var events = new Thread(() -> drainStandaloneEvents(session), "pi-device-events");
             events.setDaemon(true);
             events.start();
@@ -125,6 +177,7 @@ public final class DeviceEndpoint {
             Runtime.getRuntime().addShutdownHook(new Thread(() -> {
                 service.close();
                 events.interrupt();
+                endpoint.tasks.close();
                 try {
                     session.close();
                 } catch (IOException failed) {

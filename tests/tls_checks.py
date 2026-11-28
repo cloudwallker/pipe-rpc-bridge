@@ -11,8 +11,10 @@ import subprocess
 import sys
 import tempfile
 import threading
+from uuid import uuid4
 
 from remote_checks import Server, http
+from task_checks import Device, Task, request, setup_device
 
 
 def run(work, pi):
@@ -26,12 +28,11 @@ def run(work, pi):
                    env=env, stderr=subprocess.DEVNULL, check=True)
     owner_key, node_key = (secrets.token_urlsafe(32) for _ in range(2))
     relay_env = dict(os.environ, OWNER=owner_key, NODE=node_key)
-    device_env = dict(os.environ, PI_DEVICE_CREDENTIAL=node_key, PI_CODING_AGENT_DIR=str(work / "pi"))
     store_args = ["-Djavax.net.ssl.trustStore=" + str(store), "-Djavax.net.ssl.trustStoreType=JKS"]
     with ExitStack() as cleanup:
-        node = Server("DeviceEndpoint", ["desk", "0", pi], work, device_env)
-        cleanup.callback(node.close)
+        node = setup_device(cleanup, "desk", node_key, work, pi, Server)
         received = []
+        replace_identity = None
 
         class ReverseProxy(BaseHTTPRequestHandler):
             def log_message(self, *args):
@@ -39,12 +40,22 @@ def run(work, pi):
 
             def forward(self):
                 auth = self.headers.get("Authorization", "")
-                received.append((self.command, secrets.compare_digest(auth, "Bearer " + node_key)))
+                principal = self.headers.get("X-Pi-Principal")
+                received.append((self.command, self.path, secrets.compare_digest(auth, "Bearer " + node_key), principal))
+                headers = {"Authorization": auth}
+                for name in ("Content-Type", "X-Pi-Principal"):
+                    if name in self.headers:
+                        headers[name] = self.headers[name]
+                payload = self.rfile.read(int(self.headers.get("Content-Length", 0)))
                 conn = HTTPConnection("127.0.0.1", node.port, timeout=5)
                 try:
-                    conn.request(self.command, self.path, headers={"Authorization": auth})
+                    conn.request(self.command, self.path, body=payload, headers=headers)
                     upstream = conn.getresponse()
                     body = upstream.read()
+                    if replace_identity and self.path.endswith("/result") and upstream.status == 200:
+                        data = json.loads(body)
+                        data[replace_identity] = "another-owner" if replace_identity == "owner" else str(uuid4())
+                        body = json.dumps(data).encode()
                     self.send_response(upstream.status)
                     self.send_header("Content-Length", str(len(body)))
                     self.end_headers()
@@ -54,6 +65,7 @@ def run(work, pi):
 
             do_GET = forward
             do_POST = forward
+            do_PUT = forward
 
         proxy = ThreadingHTTPServer(("127.0.0.1", 0), ReverseProxy)
         cleanup.callback(proxy.server_close)
@@ -85,8 +97,31 @@ def run(work, pi):
         assert state["device"] == "desk" and state["isStreaming"] is False
         abort = "/v1/devices/desk/sessions/" + state["session"] + "/abort"
         assert http(trusted, abort, owner_key, 200, "POST")[1]["accepted"] is True
-        assert received == [("GET", True), ("POST", True)]
+        assert received == [("GET", path, True, None), ("POST", abort, True, None)]
         print("PASS trusted HTTPS proxy to Pi, device-only credential and session-bound abort")
+
+        device = Device("desk", work / "desk", owner_key, node_key, trusted, state["session"])
+        task = Task(device, str(uuid4()), secrets.randbelow(1000), secrets.randbelow(1000))
+        accepted = request(trusted, task.path, owner_key, 202, "PUT", {"prompt": task.prompt},
+                           extra={"X-Pi-Principal": "forged-owner"})
+        assert set(accepted) == {"device", "session", "task", "state"}
+        assert accepted["task"] == task.task_id and accepted["session"] == device.epoch
+        assert received[-1] == ("PUT", task.path, True, "owner")
+        page = task.first_text_page()
+        task.release()
+        result = task.check_finished(page, "unrelated-job")
+        assert set(result) == {"device", "session", "task", "state", "text"}
+        assert result["text"] == task.answer and device.calls()[0]["input"] == task.prompt
+        assert ("GET", task.path + "/events?after=" + str(page["next"]), True, "owner") in received
+        assert all(valid and principal == "owner" for _, _, valid, principal in received[2:])
+        print("PASS HTTPS task: bound owner, submitted prompt, live progress, resumed cursor and exact Pi result")
+
+        for replace_identity in ("owner", "task"):
+            rejected = task.call("/result", code=502)
+            assert set(rejected) == {"error"} and task.tag not in rejected["error"]
+        replace_identity = None
+        assert task.call("/result")["text"] == task.answer
+        print("PASS HTTPS relay rejects mismatched owner and task responses, then returns the original result")
 
 
 if __name__ == "__main__":

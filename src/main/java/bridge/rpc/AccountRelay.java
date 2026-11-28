@@ -27,7 +27,7 @@ import java.util.regex.Pattern;
 import static bridge.rpc.ControlHttp.*;
 
 public final class AccountRelay {
-    private record Device(URI address, String credential, Semaphore slots) {}
+    private record Device(String owner, URI address, String credential, Semaphore slots) {}
     private record Account(Map<String, Device> devices, Semaphore slots) {}
     private final Map<String, Account> byPrincipal = new HashMap<>();
     private static final Pattern ROUTE = Pattern.compile("/v1/devices/(" + ID
@@ -53,7 +53,8 @@ public final class AccountRelay {
         Set<String> deviceIds = new HashSet<>();
         for (var row : config.get("devices")) {
             String device = id(row);
-            var devices = accounts.get(row.path("owner").asText());
+            String owner = row.path("owner").asText();
+            var devices = accounts.get(owner);
             String key = secret(row.path("credentialEnv").asText());
             if (devices == null || !deviceIds.add(device) || !credentials.add(fingerprint(key))) {
                 throw new IllegalArgumentException("Invalid device owner, duplicate device or reused credential");
@@ -65,7 +66,7 @@ public final class AccountRelay {
                     || address.getRawFragment() != null || !Set.of("", "/").contains(address.getPath())) {
                 throw new IllegalArgumentException("Expected an HTTPS device origin or IPv4 loopback HTTP origin");
             }
-            devices.put(device, new Device(address, key, new Semaphore(2)));
+            devices.put(device, new Device(owner, address, key, new Semaphore(2)));
         }
     }
 
@@ -95,22 +96,24 @@ public final class AccountRelay {
         String path = exchange.getRequestURI().getRawPath();
         String method = exchange.getRequestMethod();
         if (method.equals("GET") && path.equals(DEVICE_PATH)) {
+            TaskHttp.noBodyOrQuery(exchange);
             var list = JSON.createArrayNode();
             devices.keySet().forEach(list::add);
             reply(exchange, 200, list);
             return;
         }
-        var route = ROUTE.matcher(path);
-        if (!route.matches() || !devices.containsKey(route.group(1))) {
+        var task = TaskHttp.route(path);
+        var legacy = ROUTE.matcher(path);
+        if (task == null && !legacy.matches()) {
             error(exchange, 404, "unknown device or operation");
             return;
         }
-        boolean state = route.group(2).equals("state");
-        if (!(state ? "GET" : "POST").equals(method)) {
-            error(exchange, 405, "method not allowed");
+        String id = task == null ? legacy.group(1) : task.device();
+        Device device = devices.get(id);
+        if (device == null) {
+            error(exchange, 404, "unknown device or operation");
             return;
         }
-        Device device = devices.get(route.group(1));
         if (!account.slots.tryAcquire()) {
             error(exchange, 429, "account request limit reached");
             return;
@@ -121,7 +124,11 @@ public final class AccountRelay {
                 return;
             }
             try {
-                forward(exchange, device, route.group(1), route.group(2), state);
+                if (task != null) {
+                    forwardTask(exchange, device, task);
+                } else {
+                    forwardLegacy(exchange, device, id, legacy.group(2));
+                }
             } finally {
                 device.slots.release();
             }
@@ -130,26 +137,65 @@ public final class AccountRelay {
         }
     }
 
-    private void forward(HttpExchange exchange, Device device, String id, String operation, boolean state) throws IOException {
-        String path = exchange.getRequestURI().getRawPath();
-        String method = exchange.getRequestMethod();
-        var request = HttpRequest.newBuilder(device.address.resolve(path))
-                .timeout(Duration.ofSeconds(6)).header("Authorization", "Bearer " + device.credential)
-                .method(method, HttpRequest.BodyPublishers.noBody()).build();
-        var pending = transport.sendAsync(request, ignored -> smallReply());
-        HttpResponse<byte[]> response;
+    private HttpRequest.Builder request(Device device, String path) {
+        return HttpRequest.newBuilder(device.address.resolve(path))
+                .timeout(Duration.ofSeconds(6)).header("Authorization", "Bearer " + device.credential);
+    }
+
+    private HttpResponse<byte[]> send(HttpRequest request, int maxBytes, String failureMessage) {
+        var pending = transport.sendAsync(request, ignored -> smallReply(maxBytes));
         try {
-            response = pending.get(7, TimeUnit.SECONDS);
+            return pending.get(7, TimeUnit.SECONDS);
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
-            error(exchange, 503, state ? "relay interrupted" : "abort outcome unconfirmed");
-            return;
+            throw new TaskHttp.Problem(503, failureMessage);
         } catch (Exception failed) {
-            error(exchange, 502, state ? "device unavailable" : "abort outcome unconfirmed");
-            return;
+            throw new TaskHttp.Problem(502, failureMessage);
         } finally {
             pending.cancel(true);
         }
+    }
+
+    private void forwardTask(HttpExchange exchange, Device device, TaskHttp.Route task) throws IOException {
+        var input = TaskHttp.read(exchange, task);
+        var action = task.action();
+        String path = exchange.getRequestURI().getRawPath();
+        if (action == TaskHttp.Action.EVENTS) path += "?after=" + input.after();
+        var builder = request(device, path).header(TaskHttp.PRINCIPAL_HEADER, device.owner);
+        var body = HttpRequest.BodyPublishers.noBody();
+        if (action == TaskHttp.Action.SUBMIT) {
+            builder.header("Content-Type", "application/json");
+            body = HttpRequest.BodyPublishers.ofByteArray(JSON.writeValueAsBytes(JSON.createObjectNode().put("prompt", input.prompt())));
+        }
+        var response = send(builder.method(action.method, body).build(), 128 * 1024, "device response unavailable");
+        int status = response.statusCode();
+        int expected = action == TaskHttp.Action.SUBMIT ? 202 : 200;
+        if (status != expected) {
+            throw switch (status) {
+                case 400 -> new TaskHttp.Problem(400, "invalid task request or cursor");
+                case 404 -> new TaskHttp.Problem(404, "unknown task");
+                case 409 -> new TaskHttp.Problem(409, "session or task conflict");
+                case 410 -> new TaskHttp.Problem(410, "task record expired");
+                case 413 -> new TaskHttp.Problem(413, "task request too large");
+                case 429 -> new TaskHttp.Problem(429, "device task limit reached");
+                case 503 -> new TaskHttp.Problem(503, "device task service unavailable");
+                default -> new TaskHttp.Problem(502, "unexpected device response");
+            };
+        }
+        reply(exchange, status, TaskHttp.response(task, device.owner, input, decode(response)));
+    }
+
+    private void forwardLegacy(HttpExchange exchange, Device device, String id, String operation) throws IOException {
+        TaskHttp.noBodyOrQuery(exchange);
+        boolean state = operation.equals("state");
+        String method = exchange.getRequestMethod();
+        if (!(state ? "GET" : "POST").equals(method)) {
+            error(exchange, 405, "method not allowed");
+            return;
+        }
+        var req = request(device, exchange.getRequestURI().getRawPath())
+                .method(method, HttpRequest.BodyPublishers.noBody()).build();
+        var response = send(req, 4096, state ? "device unavailable" : "abort outcome unconfirmed");
         if (response.statusCode() == 409) {
             error(exchange, 409, "stale session or abort already requested");
             return;
@@ -158,13 +204,7 @@ public final class AccountRelay {
             error(exchange, 502, state ? "device unavailable" : "abort outcome unconfirmed");
             return;
         }
-        JsonNode data;
-        try {
-            data = JSON.readTree(response.body());
-        } catch (IOException malformed) {
-            error(exchange, 502, "unexpected device response");
-            return;
-        }
+        JsonNode data = decode(response);
         String session = data == null ? "" : data.path("session").asText("");
         if (data == null || !id.equals(data.path("device").asText()) || !session.matches("[0-9a-f-]{36}")
                 || (state ? !data.path("isStreaming").isBoolean()
@@ -181,10 +221,18 @@ public final class AccountRelay {
         reply(exchange, 200, safe);
     }
 
-    private static HttpResponse.BodySubscriber<byte[]> smallReply() {
+    private static JsonNode decode(HttpResponse<byte[]> response) {
+        try {
+            return TaskHttp.decodeJson(response.body());
+        } catch (IOException malformed) {
+            throw new TaskHttp.Problem(502, "unexpected device response");
+        }
+    }
+
+    private static HttpResponse.BodySubscriber<byte[]> smallReply(int limit) {
         var buffer = new ByteArrayOutputStream();
         var consumer = HttpResponse.BodySubscribers.ofByteArrayConsumer(part -> part.ifPresent(bytes -> {
-            if (bytes.length > 4096 - buffer.size()) throw new IllegalArgumentException("Device response too large");
+            if (bytes.length > limit - buffer.size()) throw new IllegalArgumentException("Device response too large");
             buffer.writeBytes(bytes);
         }));
         return HttpResponse.BodySubscribers.mapping(consumer, unused -> buffer.toByteArray());

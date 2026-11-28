@@ -59,9 +59,40 @@ PASS cross-account, wrong-device and stale-session denial
 PASS session-scoped abort and concurrent duplicate suppression
 PASS offline isolation, reconnect fencing and stale abort rejection
 
+[task-engine]
+PASS one device and epoch: owner-scoped IDs, snapshots and duplicate submissions
+PASS model error, rejected prompt and EOF before settlement without internal details
+PASS bounded delta and result, explicit cursor gap and ordered 16-entry pages
+PASS confirmed cancel and missing settlement: one abort each and next task admitted
+PASS evicted results return 410 for their owner, never replay, other owner sees 404
+PASS unavailable task executable yields a bounded public failure
+
+[remote-tasks]
+PASS two live Pi processes: simultaneous submissions with the same task ID expose separate progress before release
+PASS cross-account submit, event read, result read and cancel denied in both directions
+PASS both exact final answers and complete resumed event streams match their input; private model blocks excluded
+PASS same-ID retries invoke the model once, conflicting payloads rejected, invalid submissions never dispatched
+PASS CLI idempotent run and cursor-based watch: correct task handle, progress on stderr, exact answer on stdout
+PASS task-scoped cancellation stops one Pi while its peer continues and returns its own exact answer
+PASS reassigned device retains task ownership; neither the former owner's route nor a forged principal exposes its history
+PASS restarted device fences old task requests; peer result survives and old tasks are never replayed
+
+[isolated-tasks]
+PASS device networks: two separate Linux network namespaces and a third relay namespace
+PASS two live Pi processes: simultaneous submissions with the same task ID expose separate progress before release
+PASS cross-account submit, event read, result read and cancel denied in both directions
+PASS both exact final answers and complete resumed event streams match their input; private model blocks excluded
+PASS same-ID retries invoke the model once, conflicting payloads rejected, invalid submissions never dispatched
+PASS CLI idempotent run and cursor-based watch: correct task handle, progress on stderr, exact answer on stdout
+PASS task-scoped cancellation stops one Pi while its peer continues and returns its own exact answer
+PASS reassigned device retains task ownership; neither the former owner's route nor a forged principal exposes its history
+PASS restarted device fences old task requests; peer result survives and old tasks are never replayed
+
 [tls]
 PASS untrusted certificate and wrong hostname rejected before HTTP
 PASS trusted HTTPS proxy to Pi, device-only credential and session-bound abort
+PASS HTTPS task: bound owner, submitted prompt, live progress, resumed cursor and exact Pi result
+PASS HTTPS relay rejects mismatched owner and task responses, then returns the original result
 
 [process-tree]
 PASS normal: JVM, RPC child and detached leaf gone; peer session completed
@@ -71,3 +102,6 @@ PASS SIGKILL: JVM, RPC child and detached leaf gone; peer session completed
 [supervised-devices]
 PASS supervised devices: target JVM and Pi reclaimed; peer answered in its original session
 PASS device credentials: rejected by peer, absent from Pi child environment and service command lines
+
+[task-deadline]
+PASS 120-second task deadline: unknown outcome, timed out child reaped

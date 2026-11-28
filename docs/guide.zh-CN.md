@@ -175,7 +175,7 @@ python3 tests/tree_checks.py
 | 查询某设备的运行状态 | `GET /v1/devices/{device}/state` | 返回的 `device`、`session`（当前 epoch）、`isStreaming` |
 | 取消该实例当前运行 | `POST /v1/devices/{device}/sessions/{epoch}/abort` | 成功时返回 `accepted`。确认丢失时保留“取消结果未知” |
 
-一个 epoch 对应一次设备端会话实例。每个 epoch 至多转交一次取消。若设备端发现请求尚未入队，释放并发额度后仍可使用原 epoch 提交。若已入队但回执丢失，设备端会拒绝重复取消。设备端重启后会更换 epoch 并拒绝旧值。客户端先读状态再发取消，可避免把延迟到达的请求施加到重启后的会话。账号的状态查询和取消需要匹配设备归属。HTTP 接口没有发送 prompt 或执行任意命令的入口。[部署、凭据配置与 HTTP 示例](remote-control.zh-CN.md) · [远程测试](../tests/remote_checks.py)
+一个 epoch 对应一次设备端实例。上表的会话级取消适用于端点原先持有的 Pi，入队前拒绝可以重试，入队后即使回执丢失也会防重。新建文本任务时，控制端生成任务 UUID，设备对每份任务启动独立的 Pi，通过 stdin 发 `prompt`，读取公开文本增量和最终助手消息，用 `agent_settled` 确认回合结算。用户可凭同一任务地址续看或单独取消。设备重启会更换 epoch；设备改绑后，留存的记录仍归原账号。[任务提交、进度与结果](tasks.zh-CN.md) · [部署和凭据配置](remote-control.zh-CN.md)
 
 在本机验证 HTTPS 链路时，先安装 OpenSSL，并确认 PATH 中有 JDK 的 `keytool`，然后运行 `python3 tests/tls_checks.py "$pi_bin"`。测试为本次运行生成临时证书与信任库。中继拒绝不受信的证书及主机名不匹配的证书，在信任与主机名均符合时，能够经本地 TLS 代理查询真实 Pi 并转交取消。[TLS 测试](../tests/tls_checks.py)
 

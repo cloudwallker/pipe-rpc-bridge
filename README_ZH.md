@@ -1,8 +1,8 @@
 # Pipe RPC Bridge
 
-Java 通过 Linux 标准输入输出管道与 Pi 通信。同一个 Pi 会话支持并发请求，工具执行期间能区分取消、断线与已确认结果。使用 systemd 启动会话后，JVM 退出时会同时回收其进程树。可选的 HTTP 服务允许账号查看和取消自己名下的设备会话。
+用户可按账号给自己电脑上的 Pi 发文本任务，在运行时查看回复片段，完成后取回结果。Java 在设备上通过 Linux 管道启动独立的 Pi 任务进程，同时提供会话并发、工具取消与断线处理，以及 systemd 进程树回收。
 
-A Java client for Pi’s Linux stdio RPC, with concurrent requests, tool cancellation and disconnect handling, process-tree cleanup, and account-scoped device control. [English documentation](README.md)
+A Java bridge for Linux Pi RPC with account-scoped text tasks, live progress, result retrieval and process-tree cleanup. [English documentation](README.md)
 
 ![Java 通过 stdin 发送命令，从 stdout 读取响应与事件，另用线程持续读取 stderr](docs/images/stdio-flow.png)
 
@@ -40,7 +40,11 @@ python3 tests/remote_checks.py "$pi_bin"
 
 ## 多账号与多设备
 
-管理员预配设备、归属账号和两类独立凭据。账号经认证后能列出自己名下的设备、读取各自的运行状态，并针对当前会话实例（epoch）发起取消。先查询状态取出 epoch，再提交取消。每个 epoch 至多转交一次取消请求，设备端重启后会拒绝旧 epoch。Pi 接受取消后，仍要通过工具结果或收据核实已经发生的写入。
+先配置账号和设备的绑定、两类独立凭据，以及设备上 Pi 可用的文本模型。在控制端注入自己的 `PI_ACCOUNT_CREDENTIAL` 后，下面的命令会提交任务，在标准错误输出显示进度，在标准输出给出最终答案。记录会话和任务 ID 后可以重连续看。设备改绑后，旧账号的任务记录仍按原所有者隔离。[任务接口与客户端用法](docs/tasks.zh-CN.md)
+
+```bash
+printf '%s' '把这条通知缩成一句话：周五例会改到下午三点，地点不变。' | python3 scripts/pi-task.py --device desk run
+```
 
 中继和设备端均监听本机回环地址。跨机器连接需要另行配置 HTTPS 反向代理或经过认证的隧道。远程测试在同一 Linux 主机上启动独立的设备 JVM，验证跨账号取消活动工具被拒绝、设备所属账号取消成功，以及中继对不受信证书和错误主机名的拒绝行为。[回环 TLS 测试](tests/tls_checks.py) · [账号、设备与 HTTP 示例](docs/remote-control.zh-CN.md) · [实测记录](docs/validation.zh-CN.md)
 

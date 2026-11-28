@@ -1,8 +1,8 @@
 # Pipe RPC Bridge
 
-A Java client for Pi’s Linux stdio RPC. It multiplexes requests in one Pi session, tracks tool outcomes across cancellation or disconnect, and can run a session in a systemd unit that reclaims its process tree. An optional HTTP relay lets an account check or cancel its own device sessions.
+A Java bridge for Pi’s Linux stdio RPC. Through an account-scoped relay, users can send text tasks to their own computers, watch replies arrive and retrieve the final result. Each task gets a fresh Pi process. The bridge also supports concurrent RPC requests, tool outcome tracking and supervised process-tree cleanup.
 
-Java 通过 Linux 管道与 Pi 通信，支持同一会话并发、工具取消与断线处理、进程树回收，以及按账号查询和取消设备会话。[中文文档](README_ZH.md)
+用户可按账号给自己电脑上的 Pi 发文本任务、看进度、取回结果。Java 在设备上通过 Linux 管道驱动 Pi，并管理会话并发和进程回收。[中文文档](README_ZH.md)
 
 ![Java sends requests on stdin, reads responses and events from stdout, and drains stderr independently](docs/images/stdio-flow.png)
 
@@ -40,7 +40,11 @@ For the process-tree check, use a running systemd 254+ user manager with cgroup 
 
 ## Account and device control
 
-Register each device, its owner, and separate account and device credentials in the relay configuration. An authenticated account can list its devices, read a device’s current state, and forward at most one cancellation to Pi per session instance (epoch). Read the epoch from the state response before cancelling. A restarted device endpoint creates a new epoch and rejects the old one. An accepted cancellation confirms that Pi answered the command. Use the tool result or its receipt to establish whether a write occurred.
+Register each device and its owner, supply the account and device credentials, and configure a text model on the device. With the relay running and the user's credential in `PI_ACCOUNT_CREDENTIAL`, the command below submits a task, emits progress events on stderr and prints the final answer on stdout. Its session and task IDs let the owner reconnect to the same work. A device's ownership can change without transferring the previous owner's task history. [Task API and client](docs/tasks.zh-CN.md)
+
+```bash
+printf '%s' 'Summarize this decision in one line: the release moves to Friday.' | python3 scripts/pi-task.py --device desk run
+```
 
 Both the relay and device endpoint listen on loopback. Connect separate machines using an externally configured HTTPS reverse proxy or authenticated tunnel. The tests run separate JVMs on one Linux host. They verify that another account cannot cancel an active tool, that the owning account can, and that the relay rejects untrusted certificates and hostnames that fail verification. [Local TLS check](tests/tls_checks.py) · [Setup and HTTP examples](docs/remote-control.zh-CN.md) · [Validation results](docs/validation.zh-CN.md)
 
