@@ -2,10 +2,10 @@ name: Linux backend
 
 on:
   pull_request:
-    paths: ['src/**', 'tests/**', 'scripts/*.py', 'scripts/*.sh', '*.sh', '*.py', '.github/workflows/linux-backend.yml']
+    paths: ['src/**', 'tests/**', 'desktop/relay.cjs', 'scripts/*.py', 'scripts/*.sh', '*.sh', '*.py', '.github/workflows/linux-backend.yml']
   push:
     branches: [main]
-    paths: ['src/**', 'tests/**', 'scripts/*.py', 'scripts/*.sh', '*.sh', '*.py', '.github/workflows/linux-backend.yml']
+    paths: ['src/**', 'tests/**', 'desktop/relay.cjs', 'scripts/*.py', 'scripts/*.sh', '*.sh', '*.py', '.github/workflows/linux-backend.yml']
   workflow_dispatch:
 
 permissions:

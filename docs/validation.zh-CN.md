@@ -1,5 +1,18 @@
 # 验证记录
 
+## 同目录构建与控制端断线
+
+| 场景 | 复现条件 | 修复后的实测结果 |
+| --- | --- | --- |
+| 两个冷构建同时取依赖 | 两个 `build.sh` 共用目标目录，夹具从已校验缓存复制相同的 JAR 字节，停在第一份依赖只写了四个字节时 | 旧版共用同一个 `.jar.part`，其中一个构建在移动文件时失败。新版在独立暂存位置完成校验，两次构建都成功。 |
+| 两个编译器写 class 时启动或继续使用 JVM | 在两个编译器写出不完整的 `DeviceEndpoint.class` 后暂缓编译，让一个新 JVM 及一个已经启动的 JVM 加载设备类与 Jackson 类 | 旧版的新 JVM 报 `ClassFormatError: Truncated class file`。修复后两个 JVM 都成功加载，随后两个真实的 `javac` 均编译完成。 |
+| 编译报错时继续运行旧产物 | 记录所有现有 class 的 SHA-256，加入语法错误的 Java 源码，再运行构建 | 构建返回非零，所有旧 class 的摘要保持一致，原目录中的无关文件仍在，新 JVM 能正常加载。上述三项在 WSL 原生临时目录与 Windows 挂载卷各通过一次。 |
+| 一个账号在读进度时断线 | 两个账号、两个真实 Pi 1.6.1 进程、同一 Java 中继、相同任务 UUID。两个客户端先读到自己的首段进度。夹具在 Java 已响应后关闭 A 的回程连接 | A 两次读取遇到传输错误。在回程仍断开的时间内，B 正常读完并取得 274，另一个本地观察者确认 A 的设备已完成。A 用原凭据重连，从原游标续读，前后两段恰好拼成完整文本，所得结果为 42。模型调用记录中每个输入各出现一次。 |
+
+构建用例通过缓存固定下载内容和并发时序。断线用例用回环 TCP、真实 Java/Pi 和本地确定性模型；它覆盖控制端失去回程时的续读及账号隔离。独立网络命名空间、桌面窗口和签名包升级另有验收。[构建回归](../tests/build_concurrency.py) · [断线与取消回归](../tests/desktop-pi.cjs) · [桌面升级](desktop-upgrade.zh-CN.md)
+
+## 历次完整运行
+
 2026-11-29，0.1.2 在 WSL2 上复跑完整后端矩阵，11 组产生 85 条 PASS，独立网络命名空间用例已执行。另跑 120 秒时限，确认超时子进程回收，合计 86 条。用单独的构建目录执行桌面客户端、Java 中继和两个真实 Pi 的联测，两个账号同 UUID 得到各自的 42、274，取消一方后另一方正常。私有测试源另有 17 条 APT 断言。[0.1.2 逐项输出](test-output-0.1.2.txt) · [缺陷与回归对照](code-review-2026-11-29.zh-CN.md)
 
 同一修复提交在 GitHub 原生 Ubuntu 24.04 后端作业得到 77 条 PASS，含三项后端回归、SIGKILL 后的整树回收和完整 120 秒时限。该 runner 不支持测试所需的普通用户网络命名空间，显式跳过一组 9 条断言；上面的 WSL 运行覆盖了这一组。[后端 CI 作业](https://github.com/cloudwallker/pipe-rpc-bridge/actions/runs/46234529017/job/141257517518)
@@ -40,12 +53,14 @@ set -e
 pi_bin=$(command -v pi)
 "$pi_bin" --version
 bash verify.sh "$pi_bin"
+python3 tests/build_concurrency.py
 python3 tests/session_checks.py "$pi_bin"
 python3 tests/tool_checks.py "$pi_bin"
 python3 tests/remote_checks.py
 python3 tests/remote_checks.py "$pi_bin"
 python3 tests/task_engine_checks.py
 python3 tests/task_checks.py "$pi_bin"
+python3 tests/desktop_pi.py "$pi_bin"
 python3 tests/task_checks.py "$pi_bin" --isolated-devices
 python3 tests/tls_checks.py "$pi_bin"
 python3 tests/tree_checks.py

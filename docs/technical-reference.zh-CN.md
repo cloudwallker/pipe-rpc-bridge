@@ -48,6 +48,12 @@ cat answer.txt
 
 Java 服务都只监听 IPv4 回环地址。位于不同电脑时，两个方向都要可达：桌面端能访问中继，以及中继能访问目标设备。配置 HTTPS 反向代理或把每台设备映射到不同的受控隧道端口。HTTPS 使用有效主机名和可信证书链，设备入口使用私有 CA 时要向中继 JVM 配置信任。系统依靠预配绑定；设备发现、账户注册和 NAT 穿透需要部署侧提供。更新关系或撤销账号后重新加载配置的方式是重启中继。[设备部署与轮换](remote-control.zh-CN.md)
 
+### 在同一工作目录重复构建
+
+同一台开发机可能一边运行设备服务，一边被两组测试调用 `bash build.sh`。每个构建在 `target/` 下创建自己的暂存目录，先校验下载的 JAR，再把完整文件移到 `target/lib/`。编译器向私有目录输出，`javac` 成功后才按文件原子替换 `target/classes/` 中的 class。已有的真实目录及 `target/classes:target/lib/*` 类路径仍可使用。编译报错时，前一份 class 可继续加载。[构建入口](../build.sh) · [并行构建用例](../tests/build_concurrency.py)
+
+首次构建要等脚本成功退出后再启动 JVM。逐文件替换适用于同一份源码的并行构建；部署互不兼容的新旧版本时，给两版各用独立目录和 JVM，以免一个进程延迟加载到另一版的类。
+
 ## 3. 任务身份、接口与续读
 
 同一任务需同时定位到账号、设备、设备实例 `session` 和任务 UUID。`session` 是设备 JVM 端点的启动代次。单个 Pi 进程里用于匹配请求和响应的 RPC `id` 生命周期更短，不能用来找回远程任务。工具的 `toolCallId` 则跟踪某个工具调用。
@@ -101,6 +107,8 @@ Java 的 `ProcessBuilder` 启动 Pi，并要求三条独立管道。一个线程
 
 账号切换时中止旧请求。桌面主进程检验 IPC 消息来自预期窗口、主框架和本地页面，Renderer 启用了沙箱和上下文隔离。提交遇到连接中断、HTTP 408 或 5xx 时，界面保留原任务 ID 和原文，先查询设备。另一份提交等待确认时，原任务仍可观察和取消。已显示的事件页若未能写入书签，点击“继续查看”会补写该页，然后续读或显示最终结果。[桌面实现](../desktop/main.cjs) · [打包窗口回归](../tests/desktop-ui.cjs)
 
+控制端在读取事件时断线，设备仍可执行已经接收的任务。保留最后成功读取的游标，使用同一中继和账号重新连接，按原设备、实例和任务 ID 读取后续事件，然后再取最终结果。若响应页丢失，游标仍指向上一页；若设备返回 `lost`，说明部分历史进度已过保留窗口，应单独查询终态。验收时让两个账号同时提交相同 UUID，在 Java 已响应 A 的事件请求后切断 A 的 TCP 回程。B 在这段时间内收到 274，A 恢复后拼回完整文本并收到 42。两份模型调用记录各有自己的输入一次。[双账号断线用例](../tests/desktop-pi.cjs) · [验证条件与结果](validation.zh-CN.md)
+
 ## 7. Electron 如何分发 x64 和 arm64 预编译包
 
 一个发布版本有三层对象：Electron 项目提供对应 CPU 的运行时，应用打包器把运行时和 `app.asar` 等资源组装成 DEB，APT 发布者再为两份 DEB 生成签名索引。JVM、Pi 和模型配置装在执行设备上；本项目的桌面 DEB 只交付控制端。
@@ -153,12 +161,10 @@ sha256sum dist/*.deb
 下列命令在仓库根目录执行。完整 Linux 矩阵要求前述 Linux 工具与 systemd 用户会话；独立网络命名空间用例还需要可用的 unprivileged user/net namespaces 和 iproute2。矩阵会显式报告相应跳过情况。夹具启动真实 Pi 进程，但按本地固定模型产生可比对的文本，无需外部模型账号。
 
 ```bash
-node --test desktop/test/relay.test.cjs
-bash build.sh
 pi_bin=$(command -v pi)
-python3 tests/desktop_pi.py "$pi_bin"
+node --test desktop/test/relay.test.cjs
 bash scripts/verify-all.sh "$pi_bin"
 python3 tests/task_engine_checks.py --deadline
 ```
 
-`desktop_pi.py` 的默认模式覆盖桌面网络客户端、真实中继与两个设备；实际安装窗口和包升级由独立的双架构作业验证。查阅结果时按运行环境选证据。[本次实测和复查](code-review-2026-11-29.zh-CN.md) · [逐项 Linux 验证记录](validation.zh-CN.md) · [桌面端实测](desktop.zh-CN.md) · [双架构在途升级](desktop-upgrade.zh-CN.md)
+只复查这两项时，先用 `bash build.sh` 准备已校验的依赖，然后分别运行 `python3 tests/build_concurrency.py` 与 `python3 tests/desktop_pi.py "$pi_bin"`。前者在临时目录编译同一份源码，后者运行桌面网络客户端、真实 Java 中继及两套 Pi 设备进程。安装后的 Electron 窗口和包升级由独立的双架构作业验证。[本次实测和复查](code-review-2026-11-29.zh-CN.md) · [逐项 Linux 验证记录](validation.zh-CN.md) · [桌面端实测](desktop.zh-CN.md) · [双架构在途升级](desktop-upgrade.zh-CN.md)

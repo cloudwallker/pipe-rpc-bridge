@@ -10,6 +10,8 @@ Electron 控制端可向名下电脑上的 Pi 发文本任务、续看进度、�
 
 [System architecture and Linux distribution guide (中文)](docs/technical-reference.zh-CN.md) · [Code review and verification results (中文)](docs/code-review-2026-11-29.zh-CN.md)
 
+Linux regression tests cover concurrent builds in one checkout and the loss of one account's progress connection while another account completes its task. [Test procedure and results](docs/validation.zh-CN.md)
+
 ![Desktop task view showing a test device, streamed progress and its final answer](docs/images/desktop.png)
 
 ## Quick start

@@ -69,7 +69,7 @@ Signed-By: /etc/apt/keyrings/pipe-rpc.gpg
 | --- | --- |
 | Node，`npm test` | 6 项通过，覆盖切换账号后迟到的应答、任务归属、游标淘汰、恢复点保存、确认丢失后以原 UUID 与原文重试，以及 HTTP 状态和重定向处理。 |
 | Windows x64，Electron 45.3.2、Playwright 1.62.1，本地模拟中继 | 两个独立的真实 Electron 窗口同时提交不同文本，各自显示匹配的执行片段和最终答案。旧账号请求仍悬置时切换账号，迟到应答没有污染新账号的任务。两项通过。README 截图来自该次窗口验收。 |
-| Ubuntu 24.04.3 WSL2，Java 中继、两个设备 JVM、两个 Pi 1.6.1，`tests/desktop_pi.py` | 桌面端使用的两个 RelayClient 同时以相同任务 UUID 提交不同文本，均在任务完成前读到本账号标记。断开再连接后，从各自游标续读，完整文本和最终结果分别匹配 42、274。第二轮取消第一份任务，另一份仍返回 274。模型是本地算术夹具。两轮均通过。 |
+| Ubuntu 24.04.3 WSL2，Java 中继、两个设备 JVM、两个 Pi 1.6.1，`tests/desktop_pi.py` | 两个 RelayClient 用相同任务 UUID 提交不同输入，各自收到第一段进度。断开 A 的事件响应连接后，B 取得 274。A 用原账号重连，从原游标补齐后续文本并取得 42。两个 Pi 各处理自己的输入一次。第二轮取消 A，B 的进度与结果仍完整。两轮使用本地算术模型。[详细观察值](validation.zh-CN.md) |
 | Ubuntu 24.04.3 WSL2、APT 2.8.4，`scripts/release/test-apt.sh` | 8 项通过。两个版本、两种架构标记共四份纯文本 DEB 均能从签名源下载。APT 为两种架构正确规划 1.0.0 到 1.1.0 的模拟升级。改动签名元数据报 BADSIG，改动等长包内容报 Hash Sum mismatch，退出码均为 100。 |
 | GitHub 原生 Ubuntu 24.04 x64 和 arm64，[首次双架构验收](https://github.com/cloudwallker/pipe-rpc-bridge/actions/runs/46228501157) | 两个构建、一个签名汇总、两个安装作业均成功。各自从签名源安装 DEB，核对 ELF，启动已安装的窗口，最后卸载。 |
 | GitHub 原生 Ubuntu 24.04 x64 和 arm64，提交 `c8d293a`，[最终成品验收](https://github.com/cloudwallker/pipe-rpc-bridge/actions/runs/46229022443) | 两个原生构建、签名汇总、两个安装作业全部通过。两个平台分别从签名 APT 源安装修正依赖后的 DEB，检查 ELF 并启动窗口。每个平台再以两个独立用户目录启动已安装的程序，确认从 `app.asar` 加载，接入测试中继，同时提交不同任务，核对进度、结果与切号时的迟到应答，最后成功卸载。 |

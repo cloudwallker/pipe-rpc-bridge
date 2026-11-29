@@ -4,6 +4,8 @@
 
 [完整技术手册](docs/technical-reference.zh-CN.md) · [代码复查与本轮验证结果](docs/code-review-2026-11-29.zh-CN.md)
 
+Linux 回归还覆盖同一检出目录的并行构建，以及一个账号的进度连接中途断开、另一个账号继续取回结果的场景。[复跑步骤与观察值](docs/validation.zh-CN.md)
+
 Electron 桌面端使用已配发的账号凭据连接中继。Linux 发行流水线分别构建 amd64 和 arm64 的 DEB，并生成签名 APT 快照。[桌面端使用与发行](docs/desktop.zh-CN.md)
 
 桌面端从 0.1.1 升级到 0.1.2 时，双架构验收会检查能否凭原账号和保存的游标找回执行中的任务，并核对另一账号的结果。验收使用私有 HTTPS 测试源和两个运行离线模型的 Pi 进程。[在途任务升级验收](docs/desktop-upgrade.zh-CN.md)

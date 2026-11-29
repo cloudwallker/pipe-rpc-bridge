@@ -4,6 +4,8 @@
 
 ## 0.1.2 修复与回归
 
+后续复查在同目录重编时复现了依赖下载冲突和截断 class。构建脚本现已隔离未完成的写入，回归覆盖并行冷构建、JVM 延迟加载和编译失败。双账号桌面联测还增加了实际 TCP 读失败后凭原游标续看的场景。[复现条件与实测结果](validation.zh-CN.md)
+
 本地完成 6/6 桌面协议单测、86 条 Linux 后端检查、两组双账号桌面网络客户端联测和 17 条 APT 检查。两份任务同时使用同一 UUID，账号各自得到匹配的进度和结果 42、274。为排除并行编译的干扰，桌面联测在单独的源码及 Java 输出目录运行。[逐项测试输出](test-output-0.1.2.txt)
 
 修复提交 [26801e7](https://github.com/cloudwallker/pipe-rpc-bridge/commit/26801e76931f5e92956a59fc6bc4853699c320c7) 的两个工作流均通过。Linux 后端作业记录 77 条 PASS，独立网络命名空间用例由 WSL 覆盖。私有测试模式的双架构构建、归档、新装与升级共 7 个作业成功。正式签名和跨物理网络联测仍需目标部署环境。[Linux 后端 CI](https://github.com/cloudwallker/pipe-rpc-bridge/actions/runs/46234529017) · [双架构 CI](https://github.com/cloudwallker/pipe-rpc-bridge/actions/runs/46234528998) · [包摘要及各架构升级结果](desktop-upgrade.zh-CN.md)
