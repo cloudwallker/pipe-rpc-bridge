@@ -161,7 +161,7 @@ def check_client(task, resume_after):
     print("PASS CLI idempotent run and cursor-based watch: correct task handle, progress on stderr, exact answer on stdout", flush=True)
 
 
-def setup_device(cleanup, name, credentials, root, executable, server_type, port=0):
+def setup_device(cleanup, name, credentials, root, executable, server_type, port=0, *, hold_ms=30000):
     work = root / name
     work.mkdir(exist_ok=True)
     wrapper = work / "fixture-pi"
@@ -169,6 +169,7 @@ def setup_device(cleanup, name, credentials, root, executable, server_type, port
     wrapper.write_text(
         "#!/usr/bin/env python3\nimport os, sys\n"
         + "os.environ['TASK_MODEL_DIR'] = " + repr(str(work)) + "\n"
+        + "os.environ['TASK_MODEL_HOLD_MS'] = " + repr(str(hold_ms)) + "\n"
         + "pi = " + repr(executable) + "\n"
         + "extension = " + repr(str(ROOT / "tests/task_model.ts")) + "\n"
         + "os.execv(pi, [pi, *sys.argv[1:], '-e', extension, '--provider', 'local-task', '--model', 'arithmetic'])\n"

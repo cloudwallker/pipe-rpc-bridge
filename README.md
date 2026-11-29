@@ -4,6 +4,8 @@ A Java bridge for Pi’s Linux stdio RPC. Through an account-scoped relay, users
 
 The Electron desktop client connects to this relay with a provisioned account credential. The Linux workflow builds AMD64 and ARM64 Debian packages and signs an APT snapshot. [Desktop setup and distribution](docs/desktop.md)
 
+The upgrade test moves from 0.1.0 to 0.1.1 through a signed loopback HTTPS repository while two Pi tasks are running. It checks the resumed task identity, cursor and result on each native architecture. [Upgrade procedure and checks](docs/desktop-upgrade.zh-CN.md)
+
 Electron 控制端可向名下电脑上的 Pi 发文本任务、续看进度、取结果和取消。Linux 发行流水线构建双架构 DEB、签署 APT 索引并验签安装。[中文文档](README_ZH.md)
 
 ![Desktop task view showing a test device, streamed progress and its final answer](docs/images/desktop.png)

@@ -4,6 +4,8 @@
 
 Electron 桌面端使用已配发的账号凭据连接中继。Linux 发行流水线分别构建 amd64 和 arm64 的 DEB，并生成签名 APT 快照。[桌面端使用与发行](docs/desktop.zh-CN.md)
 
+从 0.1.0 升级到 0.1.1 时，桌面端可以凭原账号和本机保存的游标找回执行中的任务。双架构验收使用私有 HTTPS 测试源和两个运行离线模型的 Pi 进程。[在途任务升级验收](docs/desktop-upgrade.zh-CN.md)
+
 Electron desktop and Java relay for account-scoped Linux Pi tasks, with dual-architecture DEB packaging and signed APT snapshots. [English documentation](README.md)
 
 ![桌面控制端展示测试设备、本次任务的执行进度与最终结果](docs/images/desktop.png)

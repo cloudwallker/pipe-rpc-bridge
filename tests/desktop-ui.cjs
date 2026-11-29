@@ -64,22 +64,14 @@ function makeRelay(accounts) {
   })
 }
 
-async function main() {
-  const a = account('studio-linux', '提取发布说明中的三个检查项。',
-    '已读取发布说明，正在整理检查项。\n', '检查安装包架构、验证仓库签名、启动桌面客户端。')
-  const b = account('office-linux', '整理明天的例会时间。', '已读取会议安排。\n', '明天上午十点召开例会。')
-  const server = makeRelay([a, b])
-  const tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'pipe-rpc-ui-'))
-  const apps = []
-  async function openClient(profile) {
-    const packaged = process.env.UI_PACKAGED === '1'
-    const args = ['--user-data-dir=' + path.join(tmp, profile)]
-    if (packaged) assert.ok(process.env.ELECTRON_EXECUTABLE, 'Provide the installed executable')
-    else args.push(desktopDir)
-    const app = await electron.launch({ args, chromiumSandbox: true,
-      executablePath: process.env.ELECTRON_EXECUTABLE ||
-        require(require.resolve('electron', { paths: [desktopDir] })), timeout: 30000 })
-    apps.push(app)
+async function openClient(profile, packaged = process.env.UI_PACKAGED === '1') {
+  const args = ['--user-data-dir=' + profile]
+  if (packaged) assert.ok(process.env.ELECTRON_EXECUTABLE, 'Provide the installed executable')
+  else args.push(desktopDir)
+  const app = await electron.launch({ args, chromiumSandbox: true,
+    executablePath: process.env.ELECTRON_EXECUTABLE ||
+      require(require.resolve('electron', { paths: [desktopDir] })), timeout: 30000 })
+  try {
     const page = await app.firstWindow()
     if (packaged) {
       const info = await app.evaluate(({ app }) => ({ packaged: app.isPackaged, appPath: app.getAppPath() }))
@@ -87,27 +79,47 @@ async function main() {
       assert.equal(path.basename(info.appPath), 'app.asar')
     }
     await page.locator('#connect button').waitFor()
-    return page
+    return { app, page }
+  } catch (error) {
+    await app.close()
+    throw error
   }
-  async function connect(page, user) {
-    await page.locator('#origin').fill('http://127.0.0.1:' + server.address().port)
-    await page.locator('#credential').fill(user.token)
-    await page.locator('#connect button').click()
-    await page.locator('#workspace').waitFor()
-    assert.deepEqual(await page.locator('#device option').allTextContents(), [user.device])
-  }
-  async function submit(page, prompt) {
-    await page.locator('#prompt').fill(prompt)
-    await page.locator('#send').click()
-  }
-  async function waitText(page, id, expected) {
-    await page.waitForFunction(([sel, text]) => document.querySelector(sel).textContent === text, [id, expected])
-  }
+}
+
+async function connect(page, origin, device, token) {
+  await page.locator('#origin').fill(origin)
+  await page.locator('#credential').fill(token)
+  await page.locator('#connect button').click()
+  await page.locator('#workspace').waitFor()
+  assert.deepEqual(await page.locator('#device option').allTextContents(), [device])
+}
+
+async function submit(page, prompt) {
+  await page.locator('#prompt').fill(prompt)
+  await page.locator('#send').click()
+}
+
+async function waitText(page, id, expected) {
+  await page.waitForFunction(([sel, text]) => document.querySelector(sel).textContent === text, [id, expected])
+}
+
+async function main() {
+  const a = account('studio-linux', '提取发布说明中的三个检查项。',
+    '已读取发布说明，正在整理检查项。\n', '检查安装包架构、验证仓库签名、启动桌面客户端。')
+  const b = account('office-linux', '整理明天的例会时间。', '已读取会议安排。\n', '明天上午十点召开例会。')
+  const server = makeRelay([a, b])
+  const tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'pipe-rpc-ui-'))
+  const apps = []
   try {
     server.listen(0, '127.0.0.1')
     await once(server, 'listening')
-    const pa = await openClient('first'), pb = await openClient('second')
-    await Promise.all([connect(pa, a), connect(pb, b)])
+    const origin = 'http://127.0.0.1:' + server.address().port
+    const first = await openClient(path.join(tmp, 'first'))
+    apps.push(first.app)
+    const second = await openClient(path.join(tmp, 'second'))
+    apps.push(second.app)
+    const pa = first.page, pb = second.page
+    await Promise.all([connect(pa, origin, a.device, a.token), connect(pb, origin, b.device, b.token)])
     await Promise.all([submit(pa, a.prompt), submit(pb, b.prompt)])
     await Promise.all([waitText(pa, '#progress', a.progress), waitText(pb, '#progress', b.progress)])
     assert.equal(await pa.locator('#state').textContent(), '执行中')
@@ -128,7 +140,7 @@ async function main() {
     while (!a.release && Date.now() < deadline) await new Promise(r => setTimeout(r, 30))
     assert.equal(typeof a.release, 'function')
     await pa.locator('#disconnect').click()
-    await connect(pa, b)
+    await connect(pa, origin, b.device, b.token)
     a.release()
     await pa.locator('#workspace').waitFor()
     await submit(pa, b.prompt)
@@ -146,4 +158,5 @@ async function main() {
     await fs.rm(tmp, { recursive: true, force: true, maxRetries: 4, retryDelay: 200 })
   }
 }
-main().catch(error => { console.error(error.message); process.exitCode = 1 })
+module.exports = { openClient, connect, submit, waitText }
+if (require.main === module) main().catch(error => { console.error(error.message); process.exitCode = 1 })

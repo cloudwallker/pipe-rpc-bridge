@@ -39,7 +39,7 @@ export default function (pi: ExtensionAPI) {
                     if (first && event.type === "text_delta") {
                         first = false;
                         // The observer releases this task only after seeing both devices stream.
-                        const deadline = Date.now() + 30000;
+                        const deadline = Date.now() + Number(process.env.TASK_MODEL_HOLD_MS ?? 30000);
                         while (!existsSync(join(dir, tag + ".release"))) {
                             if (Date.now() >= deadline) throw new Error("Fixture release timed out");
                             await sleep(15, undefined, { signal: options?.signal });

@@ -2,10 +2,10 @@ name: Linux desktop
 
 on:
   pull_request:
-    paths: ['desktop/**', 'tests/desktop-ui.cjs', 'scripts/release/**', '.github/workflows/linux-desktop.yml']
+    paths: ['desktop/**', 'tests/**', 'src/main/java/**', 'build.sh', 'scripts/release/**', '.github/workflows/linux-desktop.yml']
   push:
     branches: [main]
-    paths: ['desktop/**', 'tests/desktop-ui.cjs', 'scripts/release/**', '.github/workflows/linux-desktop.yml']
+    paths: ['desktop/**', 'tests/**', 'src/main/java/**', 'build.sh', 'scripts/release/**', '.github/workflows/linux-desktop.yml']
   workflow_dispatch:
     inputs:
       signing:
@@ -72,6 +72,36 @@ jobs:
           path: desktop/dist/*.deb
           if-no-files-found: error
           retention-days: 7
+      - name: Check out the previously verified 0.1.0 desktop
+        if: inputs.signing != 'release'
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: c8d293a5d4eb25e3630fb670cd185388e26a0a40
+          path: baseline
+          persist-credentials: false
+      - name: Package the upgrade baseline on its native architecture
+        if: inputs.signing != 'release'
+        working-directory: baseline/desktop
+        env:
+          NATIVE_ARCH: ${{ matrix.arch }}
+          DEB_ARCH: ${{ matrix.deb }}
+          USE_SYSTEM_FPM: 'true'
+        run: |
+          set -euo pipefail
+          npm ci
+          npm exec -- electron-builder --linux deb "--$NATIVE_ARCH" --publish never
+          shopt -s nullglob
+          debs=(dist/*.deb)
+          test "${#debs[@]}" = 1
+          test "$(dpkg-deb -f "${debs[0]}" Architecture)" = "$DEB_ARCH"
+          test "$(dpkg-deb -f "${debs[0]}" Version)" = 0.1.0
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: inputs.signing != 'release'
+        with:
+          name: baseline-deb-${{ matrix.deb }}
+          path: baseline/desktop/dist/*.deb
+          if-no-files-found: error
+          retention-days: 1
 
   archive:
     needs: build
@@ -88,6 +118,11 @@ jobs:
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           pattern: desktop-deb-*
+          path: artifacts
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        if: inputs.signing != 'release'
+        with:
+          pattern: baseline-deb-*
           path: artifacts
       - name: Test archive verification and upgrade planning
         run: |
@@ -128,6 +163,15 @@ jobs:
           test "${#arm[@]}" = 1
           version=$(dpkg-deb -f "${amd[0]}" Version)
           bash scripts/release/make-apt-repo.sh "${amd[0]}" "${arm[0]}" snapshot
+          if [[ "$SIGN_MODE" == test ]]; then
+            old_amd=(artifacts/baseline-deb-amd64/*.deb)
+            old_arm=(artifacts/baseline-deb-arm64/*.deb)
+            test "${#old_amd[@]}" = 1
+            test "${#old_arm[@]}" = 1
+            dpkg --compare-versions "$(dpkg-deb -f "${old_amd[0]}" Version)" lt "$version"
+            bash scripts/release/make-apt-repo.sh "${old_amd[0]}" "${old_arm[0]}" baseline-snapshot
+            tar -cf apt-baseline.tar -C baseline-snapshot .
+          fi
           printf 'fingerprint=%s\nversion=%s\n' "$APT_SIGNING_FINGERPRINT" "$version" >> "$GITHUB_OUTPUT"
       - name: Read the signed snapshot as an APT client
         env:
@@ -137,12 +181,27 @@ jobs:
           python3 scripts/release/check-apt.py snapshot snapshot/publisher.gpg \
             "$EXPECTED_PRIMARY_FPR" pipe-rpc-desktop "$PACKAGE_VERSION"
           tar -cf apt-snapshot.tar -C snapshot .
+      - name: Test loopback HTTPS with valid and incorrect trust anchors
+        if: inputs.signing != 'release'
+        env:
+          EXPECTED_PRIMARY_FPR: ${{ steps.sign.outputs.fingerprint }}
+          PACKAGE_VERSION: ${{ steps.sign.outputs.version }}
+        run: |
+          python3 tests/apt_https.py verify snapshot snapshot/publisher.gpg \
+            "$EXPECTED_PRIMARY_FPR" pipe-rpc-desktop "$PACKAGE_VERSION"
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: apt-${{ inputs.signing || 'test' }}
           path: apt-snapshot.tar
           if-no-files-found: error
           retention-days: 7
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: inputs.signing != 'release'
+        with:
+          name: apt-baseline-test
+          path: apt-baseline.tar
+          if-no-files-found: error
+          retention-days: 1
 
   install:
     needs: archive
@@ -212,3 +271,41 @@ jobs:
           set -euo pipefail
           sudo apt-get purge -y pipe-rpc-desktop
           if command -v pipe-rpc-desktop; then exit 1; fi
+
+  upgrade:
+    if: inputs.signing != 'release'
+    needs: archive
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: apt-baseline-test
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: apt-test
+      - name: Prepare device processes and display
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y default-jdk-headless xvfb xauth
+          npm ci --prefix desktop --ignore-scripts
+          npm install --prefix "$RUNNER_TEMP/pi" --no-audit --no-fund @earendil-works/pi-coding-agent@1.6.1
+          bash build.sh
+      - name: Upgrade the installed client during two live Pi tasks
+        env:
+          EXPECTED_PRIMARY_FPR: ${{ needs.archive.outputs.fingerprint }}
+          UI_FROM_VERSION: '0.1.0'
+          UI_TO_VERSION: ${{ needs.archive.outputs.version }}
+        run: bash scripts/release/test-desktop-upgrade.sh apt-baseline.tar apt-snapshot.tar "$RUNNER_TEMP/pi/node_modules/.bin/pi"

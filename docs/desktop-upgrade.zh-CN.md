@@ -1,0 +1,42 @@
+# 在任务执行期间升级 Linux 桌面端
+
+要验证的是用户看得到的结果。账号 A 在旧版桌面已经看到第一段进度，退出并升级后，用原账号重新连接，能否从上次的位置看完同一份任务？同时，账号 B 的旧窗口能否继续工作？本次以桌面包 0.1.0 和 0.1.1、两套独立账号和设备为例。
+
+## 测试源和运行环境
+
+0.1.0 从已经验收过的提交 `c8d293a5d4eb25e3630fb670cd185388e26a0a40` 原生构建。0.1.1 读取当前应用及锁文件的版本。两个版本的 DEB 分别进入各自的 APT 快照，两份 `InRelease` 由本次运行的同一把临时仓库密钥签署。每台升级测试机只连接自己的回环 HTTPS 地址。在该地址依次提供旧索引、新索引，APT 配置和受信公钥在升级前后保持一致。[构建与签名配置](../.github/workflows/linux-desktop.yml) · [升级用的软件源配置](../scripts/release/test-desktop-upgrade.sh)
+
+每个架构运行两个真实的 Electron 窗口、Java 账号中继、两个独立设备 JVM 和 Pi 1.6.1 进程。Pi 使用本地算术模型，能产生可逐字核对的公开进度和答案。两个账号使用独立用户目录和设备凭据。运行包管理器需要临时测试机上的管理员权限，桌面进程以普通用户启动。[设备夹具](../tests/desktop_pi.py) · [模型夹具](../tests/task_model.ts)
+
+## 从旧版窗口到新版结果
+
+| 步骤 | 执行和判定 |
+| --- | --- |
+| 1．安装旧版 | APT 从 HTTPS 测试源安装 0.1.0。测试读取实际包版本和架构，在两个用户目录打开应用，并确认窗口从安装目录的 `app.asar` 加载。 |
+| 2．生成在途任务 | A 和 B 分别给自己设备上的 Pi 发一道带独立标记的算式。两个窗口都显示“执行中”，都有独有的文本前缀，恢复文件里的游标与真实设备的事件页一致。 |
+| 3．退出 A 并升级 | 预先用 APT 下载经验证的候选包，缩短模型等待安装的时间。在 A 收到首段进度、其旧进程退出后，才执行实际的 `apt-get --only-upgrade`。通过 `dpkg-query` 确认已安装 0.1.1。 |
+| 4．检查 B | 保持 B 的原进程和窗口，释放该设备的模型执行。原窗口取得完整进度和答案 274，同时核对进程 ID。 |
+| 5．重新打开 A | 用同一用户目录启动 0.1.1，确认应用报告的新版本并重新输入原凭据。核对设备、会话、任务 ID 和恢复游标；窗口从原游标后续读。 |
+| 6．核对结果 | 释放 A 的模型，拼接升级前后的公开文本并与最终答案 42 逐字对照。两个设备的模型调用记录各只有一次相应的输入。测试结束后卸载桌面包。 |
+
+这里升级的是控制电脑上的 Electron。运行 Pi 的设备服务在整个过程中保持启动。设备服务本身若重启，旧任务的内存记录会失效。[窗口及任务断言](../tests/desktop-upgrade.cjs) · [设备保留规则](tasks.zh-CN.md)
+
+## 如何定位验签失败
+
+HTTPS 检查当前连接是否到达受信的服务器。APT 用此软件源的 `Signed-By` 公钥验证仓库索引，再沿着索引里的摘要校验 DEB。客户端需要同时通过两项信任检查。下面的负例从全新 APT 状态开始，每次只替换一项。[APT 的 HTTPS 配置](https://manpages.debian.org/bookworm/apt/apt-transport-https.1.en.html) · [Debian 仓库签名](https://manpages.debian.org/stable/apt/apt-secure.8.en.html)
+
+| 测试条件 | 客户端观察 |
+| --- | --- |
+| 正确 CA、与证书匹配的地址、正确的 APT 签名公钥 | 下载 amd64、arm64 两个 DEB；核对候选版本、包内架构、大小及 SHA-256。 |
+| 只换成另一个 CA | TLS 检查证书链失败。 |
+| 信任正确 CA，把访问主机名改为证书未覆盖的名称 | TLS 主机名校验失败。 |
+| TLS 正常，只把 Signed-By 换成无关的仓库公钥 | 软件源签名验证报缺少发布者公钥。 |
+
+要在已有快照上复跑上述信任检查，把核对过的测试仓库完整指纹放入 `EXPECTED_PRIMARY_FPR`，将 `SNAPSHOT` 指向含 `publisher.gpg`、`dists/` 和 `pool/` 的目录，再按包的实际版本设置 `VERSION`。命令在 Linux 普通用户的临时目录中创建隔离的 APT 状态和 HTTPS 服务。
+
+```bash
+python3 tests/apt_https.py verify "$SNAPSHOT" "$SNAPSHOT/publisher.gpg" \
+  "$EXPECTED_PRIMARY_FPR" pipe-rpc-desktop "$VERSION"
+```
+
+完整升级演练从仓库的 **Linux desktop** 工作流进入，选择测试签名模式 `test`。原生架构 runner 会重建两个版本，完成签名、下载、安装和窗口检查。查看 `archive` 作业中的 HTTPS 检查，以及两个 `upgrade` 作业中的版本、进度续读与卸载结果。这个测试会安装和卸载软件，复跑时使用可还原的测试机。[HTTPS 验收入口](../tests/apt_https.py) · [工作流](../.github/workflows/linux-desktop.yml)

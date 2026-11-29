@@ -26,6 +26,8 @@ npm exec -- electron-builder --linux deb --arm64 --publish never
 
 ## APT 发行与信任
 
+升级旧客户端时，如何确认正在运行的任务还能找回、另一账号是否继续收取结果，见[从 0.1.0 升至 0.1.1 的真实安装验收](desktop-upgrade.zh-CN.md)。
+
 从 Electron 上游预编译件到包内 ELF、系统依赖和仓库签名的完整示例见[双架构 Linux 发行指南](electron-linux.zh-CN.md)。
 
 `Linux desktop` 工作流先分别构建两个 DEB，再汇总到一个 APT 快照。安装作业在各自架构从 `Signed-By` 限定的源安装，检查主程序 ELF，以普通用户加载实际窗口再卸载。工作流产物保留 7 天。默认分支推送和相关 PR 使用临时练习密钥，每次的指纹可能不同。只有独立的发行密钥适合给长期用户建立信任。[工作流](../.github/workflows/linux-desktop.yml)

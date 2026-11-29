@@ -9,3 +9,5 @@ The Linux desktop workflow creates both DEBs, signs the combined APT index, then
 For the local signed-package test, run `bash scripts/release/test-apt.sh`. For two live Pi processes with the desktop protocol client, build the Java bridge and run `python3 tests/desktop_pi.py "$(command -v pi)"` on Linux with Pi 1.6.1 and Node available. The installed desktop test command is `pipe-rpc-desktop --smoke-test`.
 
 Run `npm run test:ui` from `desktop/` in a graphical session for a two-account test in two real Electron windows against a loopback fixture. [Recorded test results](desktop.zh-CN.md)
+
+The test-signing workflow also rebuilds 0.1.0 from its pinned commit. On native x64 and arm64 runners it installs the old package, submits two tasks to two live Pi processes with an offline model, then upgrades from its signed HTTPS repository while those tasks remain active. [Upgrade acceptance](desktop-upgrade.zh-CN.md)
