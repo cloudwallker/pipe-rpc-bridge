@@ -72,11 +72,20 @@ async function main() {
   const tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'pipe-rpc-ui-'))
   const apps = []
   async function openClient(profile) {
-      const args = ['--user-data-dir=' + path.join(tmp, profile), desktopDir]
-    const app = await electron.launch({ args, executablePath: process.env.ELECTRON_EXECUTABLE ||
+    const packaged = process.env.UI_PACKAGED === '1'
+    const args = ['--user-data-dir=' + path.join(tmp, profile)]
+    if (packaged) assert.ok(process.env.ELECTRON_EXECUTABLE, 'Provide the installed executable')
+    else args.push(desktopDir)
+    const app = await electron.launch({ args, chromiumSandbox: true,
+      executablePath: process.env.ELECTRON_EXECUTABLE ||
         require(require.resolve('electron', { paths: [desktopDir] })), timeout: 30000 })
     apps.push(app)
     const page = await app.firstWindow()
+    if (packaged) {
+      const info = await app.evaluate(({ app }) => ({ packaged: app.isPackaged, appPath: app.getAppPath() }))
+      assert.equal(info.packaged, true)
+      assert.equal(path.basename(info.appPath), 'app.asar')
+    }
     await page.locator('#connect button').waitFor()
     return page
   }
