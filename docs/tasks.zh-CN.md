@@ -23,6 +23,45 @@ python3 scripts/pi-task.py --device desk cancel "$session" "$task"
 
 关掉客户端只会停止观察，设备仍继续运行。如果提交响应在途中丢失，先按已有 ID 读取任务。确需重试时，向 `run --session "$session" --task "$task"` 提供**完全相同的原文**，包含原有换行。设备仅派发一次该 ID 的 prompt。供应商自己的网络或模型重试由 Pi 管理。
 
+## 跨环境交接一份任务
+
+Windows、macOS、Linux 都可用 Python 控制已有中继。先从仓库根目录运行 `python3 scripts/doctor.py --profile client`。Windows 可用 `py -3`。控制端需已配发的账号凭据和中继地址。进程从 `PI_ACCOUNT_CREDENTIAL` 读取凭据；中继使用回环默认值，或通过全局参数 `--relay https://relay.example.org` 指定真实部署的 HTTPS 地址。
+
+本机 `http://127.0.0.1` 中继始终直连，即使终端设置了 HTTP 代理也能使用；外部 HTTPS 中继沿用系统代理设置。
+
+| 子命令 | 标准输出 | 何时返回 |
+| --- | --- | --- |
+| `devices` | 当前账号绑定的设备名 JSON 数组，如 `["desk"]` | 中继返回列表时 |
+| `--device DEVICE submit` | 含 `device`、`session`、`task`、`state` 的 JSON 快照 | 中继确认提交后 |
+| `--device DEVICE result SESSION TASK` | 同一任务的 JSON 快照，成功终态含完整 `text` | 读到当前状态后，在途任务也立即返回 |
+| `--device DEVICE watch SESSION TASK --after N` | 成功结束时输出最终文本，进度写到标准错误 | 观察到终态或到达观察时限时 |
+
+对 `devices`、`submit`、`result`，退出码 0 表示这次请求成功。判断任务是否成功要看 JSON 的 `state`。`queued` 和 `running` 还在执行，`failed`、`unknown` 和 `cancelled` 按各自的终态处理。HTTP 请求失败时读取标准错误。收到 404 时先核对账号与设备，收到 409 时核对设备实例，收到 410 表示该记录已被淘汰。
+
+这三个命令的机器输出使用 UTF-8。`submit` 原样保留输入中的 LF、CRLF 和单独的 CR，重试时可直接重用同一份 UTF-8 字节。已有的 `run` 和 `watch` 使用调用方的流编码；在 Windows 将它们的中文或表情输出重定向给另一程序时，可用 `py -3 -X utf8 scripts/pi-task.py ...`。
+
+下面这段 Python 可从 Windows、macOS 或 Linux 的仓库根目录运行。将 `desk` 换成账号列表里选定的设备名。用 UTF-8 字节传递中文可保留原文与换行。示例只在用户选定设备后提交一份任务。
+
+```python
+import json
+import subprocess
+import sys
+
+cli = [sys.executable, "scripts/pi-task.py"]
+devices = json.loads(subprocess.check_output([*cli, "devices"]))
+device = "desk"
+if device not in devices:
+    raise SystemExit("所选设备不在此账号的列表中")
+
+handle = json.loads(subprocess.check_output(
+    [*cli, "--device", device, "submit"],
+    input="请用一句话概括本周安排。".encode("utf-8"),
+))
+print(json.dumps({key: handle[key] for key in ("device", "session", "task")}))
+```
+
+在另一台电脑或另一个 Agent 中使用同一个中继和账号，把交接记录里的三个值代入 `python3 scripts/pi-task.py --device DEVICE result SESSION TASK`。只需再看新增进度时，同时交接最后读到的事件序号。提交时若没收到 JSON，先用标准错误中已经打印的原始标识查询。重新生成 UUID 会创建另一份任务。[仓库操作指南](../AGENTS.md)
+
 ## HTTP 协议
 
 所有操作均需账号 Bearer 凭据，先从 `GET /v1/devices` 选择设备，再用 `GET /v1/devices/{device}/state` 获取当前设备实例的 `session`。以下路径用 `T` 表示 `/v1/devices/{device}/sessions/{session}/tasks/{task}`；任务 ID 使用小写带连字符的标准 UUID。

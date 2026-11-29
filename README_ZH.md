@@ -4,6 +4,10 @@
 
 [完整技术手册](docs/technical-reference.zh-CN.md) · [代码复查与本轮验证结果](docs/code-review-2026-11-29.zh-CN.md)
 
+**换电脑或编码 Agent 时，先从仓库根目录运行 `python3 scripts/doctor.py`**（Windows 可用 `py -3 scripts/doctor.py`）。它分别列出控制端、桌面协议测试和 Linux 后端测试的环境要求与下一条命令。把仓库根目录的 `AGENTS.md` 交给新 Agent 即可接手。Claude Code 和 Gemini CLI 的项目入口都引用这同一份说明。[操作指南](AGENTS.md) · [Claude Code 导入说明](https://code.claude.com/docs/en/memory) · [Gemini CLI 导入说明](https://geminicli.com/docs/cli/gemini-md/)
+
+已有账号和中继时，运行 `python3 scripts/pi-task.py devices` 查看名下设备。用 `submit` 提交后保存任务标识，换到另一台电脑后用 `result` 取一次当前结果，或用 `watch` 继续观察。[跨环境交接示例](docs/tasks.zh-CN.md#跨环境交接一份任务)
+
 Linux 回归还覆盖同一检出目录的并行构建，以及一个账号的进度连接中途断开、另一个账号继续取回结果的场景。[复跑步骤与观察值](docs/validation.zh-CN.md)
 
 Electron 桌面端使用已配发的账号凭据连接中继。Linux 发行流水线分别构建 amd64 和 arm64 的 DEB，并生成签名 APT 快照。[桌面端使用与发行](docs/desktop.zh-CN.md)

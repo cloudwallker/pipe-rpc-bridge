@@ -133,11 +133,24 @@ class Task:
         return result
 
 
+def task_cli(account, *args, prompt=""):
+    client = [sys.executable, str(ROOT / "scripts/pi-task.py"), "--relay", f"http://127.0.0.1:{account.relay}"]
+    return subprocess.run([*client, *args], input=prompt, encoding="utf-8", capture_output=True,
+                          timeout=12, env=dict(os.environ, PI_ACCOUNT_CREDENTIAL=account.account_key,
+                                               no_proxy="127.0.0.1"))
+
+
 def concurrent_submit(tasks):
     barrier = threading.Barrier(len(tasks))
     def submit(task):
         barrier.wait(timeout=5)
-        return task.submit()
+        device = task.device
+        reply = task_cli(device, "--device", device.name, "submit", "--session", device.epoch,
+                         "--task", task.task_id, prompt=task.prompt)
+        assert reply.returncode == 0, reply.returncode
+        ack = json.loads(reply.stdout)
+        assert (ack["device"], ack["session"], ack["task"]) == (device.name, device.epoch, task.task_id)
+        return ack
     with ThreadPoolExecutor(len(tasks)) as clients:
         submitted = list(clients.map(submit, tasks))
     assert all(item["state"] in ("queued", "running") for item in submitted)
@@ -145,12 +158,9 @@ def concurrent_submit(tasks):
 
 def check_client(task, resume_after):
     device = task.device
-    client = [sys.executable, str(ROOT / "scripts/pi-task.py"), "--device", device.name,
-              "--relay", f"http://127.0.0.1:{device.relay}"]
     for args, prompt, after in ((["run", "--session", device.epoch, "--task", task.task_id], task.prompt, 0),
                                 (["watch", device.epoch, task.task_id, "--after", str(resume_after)], "", resume_after)):
-        result = subprocess.run(client + args, input=prompt, text=True, capture_output=True, timeout=12,
-                                env=dict(os.environ, PI_ACCOUNT_CREDENTIAL=device.account_key, no_proxy="127.0.0.1"))
+        result = task_cli(device, "--device", device.name, *args, prompt=prompt)
         assert result.returncode == 0 and result.stdout == task.answer + "\n", result.returncode
         handle, *lines = result.stderr.splitlines()
         assert handle == f"device={device.name} session={device.epoch} task={task.task_id}"
@@ -243,8 +253,17 @@ def run(root, executable, isolated):
         request(relay.port, new_path, a.account_key, 429, "PUT", {"prompt": one.prompt})
         one.release()
         two.release()
-        one.check_finished(first_a, two.tag)
-        two.check_finished(first_b, one.tag)
+        for task, first, peer in ((one, first_a, two), (two, first_b, one)):
+            expected = task.check_finished(first, peer.tag)
+            device = task.device
+            visible = task_cli(device, "devices")
+            assert visible.returncode == 0 and json.loads(visible.stdout) == [device.name]
+            args = ("--device", device.name, "result", device.epoch, task.task_id)
+            own = task_cli(device, *args)
+            assert own.returncode == 0 and json.loads(own.stdout) == expected
+            denied = task_cli(peer.device, *args)
+            assert denied.returncode == 1 and not denied.stdout and "HTTP 404" in denied.stderr
+        print("PASS CLI devices, nonblocking submit and one-shot result: each account sees its own device and answer; peer result returns 404", flush=True)
         assert one.submit()["state"] == "succeeded"
         assert [x["input"] for x in a.calls()] == [one.prompt]
         assert [x["input"] for x in b.calls()] == [two.prompt]

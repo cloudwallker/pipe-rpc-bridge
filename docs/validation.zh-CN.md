@@ -1,5 +1,11 @@
 # 验证记录
 
+## 跨环境客户端与任务交接
+
+在本机 Windows 原生 Python 和 WSL 的回环环境中，分别检查环境报告、设备列表、提交后立即返回、按原 ID 重试以及一次读取任务状态。客户端用 UTF-8 管道传中文和表情。环境检查在 Windows 上把本地后端测试指向 WSL，控制端可独立使用。[环境检查测试](../tests/test_doctor.py) · [客户端测试](../tests/test_task_cli.py)
+
+另用真实 Java 中继和两个 Pi 1.6.1 进程执行双账号测试。两个客户端并发提交相同 UUID，各自的设备列表及最终结果分别匹配自己的输入。两边尝试读取对方结果均收到 404，每份输入只执行了一次。普通网络下 9 项通过，独立网络命名空间下 10 项通过。[双账号联测](../tests/task_checks.py) · [Windows、macOS、Linux 持续验证](https://github.com/cloudwallker/pipe-rpc-bridge/actions/workflows/portable-client.yml)
+
 ## 同目录构建与控制端断线
 
 2026-11-29，在 Ubuntu 24.04.3 WSL2 上运行完整 Linux 矩阵，13 组共 90 项通过，包含独立网络命名空间的 9 项断言。另行运行 120 秒任务时限用例，确认引擎返回未知结果并回收超时子进程，两条命令均以 0 退出，合计 **91 项通过**。桌面协议单测另有 6/6 通过。[逐项控制台输出](test-output-build-transport.txt) · [构建与联测提交](https://github.com/cloudwallker/pipe-rpc-bridge/commit/e52860c9afd8ceef5bc43a3da5227aa058008503)
