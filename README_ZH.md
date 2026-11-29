@@ -6,7 +6,7 @@
 
 **换电脑或编码 Agent 时，先从仓库根目录运行 `python3 scripts/doctor.py`**（Windows 可用 `py -3 scripts/doctor.py`）。它分别列出控制端、桌面协议测试和 Linux 后端测试的环境要求与下一条命令。把仓库根目录的 `AGENTS.md` 交给新 Agent 即可接手。Claude Code 和 Gemini CLI 的项目入口都引用这同一份说明。[操作指南](AGENTS.md) · [Claude Code 导入说明](https://code.claude.com/docs/en/memory) · [Gemini CLI 导入说明](https://geminicli.com/docs/cli/gemini-md/)
 
-做小改动、排查故障、复查代码或交接任务时，可以从手册中选用对应的中文提示词。手册收录 6 个 GitHub 仓库的 8 份资料和 9 段可复制示例。[跨平台编码 Agent 技能与提示词手册（PDF）](docs/coding-agent-skills.zh-CN.pdf)
+按交付物查阅 17 个工作场景，涵盖需求规格、界面可访问性、接口兼容、数据迁移、发布验收、资料调研、表格分析和团队交接。每页给出输入、操作步骤、示例、验收方法及工具受限时的做法。[跨平台 Agent 技能与提示词手册（PDF）](docs/coding-agent-skills.zh-CN.pdf) · [直接复制 20 段中文提示词](docs/coding-agent-prompts.zh-CN.md)
 
 已有账号和中继时，运行 `python3 scripts/pi-task.py devices` 查看名下设备。用 `submit` 提交后保存任务标识，换到另一台电脑后用 `result` 取一次当前结果，或用 `watch` 继续观察。[跨环境交接示例](docs/tasks.zh-CN.md#跨环境交接一份任务)
 
