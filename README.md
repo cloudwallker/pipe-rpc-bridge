@@ -8,6 +8,8 @@ The upgrade test moves from 0.1.0 to 0.1.1 through a signed loopback HTTPS repos
 
 Electron 控制端可向名下电脑上的 Pi 发文本任务、续看进度、取结果和取消。Linux 发行流水线构建双架构 DEB、签署 APT 索引并验签安装。[中文文档](README_ZH.md)
 
+[System architecture and Linux distribution guide (中文)](docs/technical-reference.zh-CN.md) · [Code review and verification results (中文)](docs/code-review-2026-11-29.zh-CN.md)
+
 ![Desktop task view showing a test device, streamed progress and its final answer](docs/images/desktop.png)
 
 ## Quick start

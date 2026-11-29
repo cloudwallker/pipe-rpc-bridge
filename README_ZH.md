@@ -2,6 +2,8 @@
 
 用户可按账号给自己电脑上的 Pi 发文本任务，在运行时查看回复片段，完成后取回结果。Java 在设备上通过 Linux 管道启动独立的 Pi 任务进程，同时提供会话并发、工具取消与断线处理，以及 systemd 进程树回收。
 
+[完整技术手册](docs/technical-reference.zh-CN.md) · [代码复查与本轮验证结果](docs/code-review-2026-11-29.zh-CN.md)
+
 Electron 桌面端使用已配发的账号凭据连接中继。Linux 发行流水线分别构建 amd64 和 arm64 的 DEB，并生成签名 APT 快照。[桌面端使用与发行](docs/desktop.zh-CN.md)
 
 从 0.1.0 升级到 0.1.1 时，桌面端可以凭原账号和本机保存的游标找回执行中的任务。双架构验收使用私有 HTTPS 测试源和两个运行离线模型的 Pi 进程。[在途任务升级验收](docs/desktop-upgrade.zh-CN.md)
