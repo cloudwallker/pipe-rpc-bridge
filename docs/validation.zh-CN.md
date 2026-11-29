@@ -2,6 +2,8 @@
 
 ## 同目录构建与控制端断线
 
+2026-11-29，在 Ubuntu 24.04.3 WSL2 上运行完整 Linux 矩阵，13 组共 90 项通过，包含独立网络命名空间的 9 项断言。另行运行 120 秒任务时限用例，确认引擎返回未知结果并回收超时子进程，两条命令均以 0 退出，合计 **91 项通过**。桌面协议单测另有 6/6 通过。[逐项控制台输出](test-output-build-transport.txt) · [构建与联测提交](https://github.com/cloudwallker/pipe-rpc-bridge/commit/e52860c9afd8ceef5bc43a3da5227aa058008503)
+
 | 场景 | 复现条件 | 修复后的实测结果 |
 | --- | --- | --- |
 | 两个冷构建同时取依赖 | 两个 `build.sh` 共用目标目录，夹具从已校验缓存复制相同的 JAR 字节，停在第一份依赖只写了四个字节时 | 旧版共用同一个 `.jar.part`，其中一个构建在移动文件时失败。新版在独立暂存位置完成校验，两次构建都成功。 |
@@ -9,7 +11,11 @@
 | 编译报错时继续运行旧产物 | 记录所有现有 class 的 SHA-256，加入语法错误的 Java 源码，再运行构建 | 构建返回非零，所有旧 class 的摘要保持一致，原目录中的无关文件仍在，新 JVM 能正常加载。上述三项在 WSL 原生临时目录与 Windows 挂载卷各通过一次。 |
 | 一个账号在读进度时断线 | 两个账号、两个真实 Pi 1.6.1 进程、同一 Java 中继、相同任务 UUID。两个客户端先读到自己的首段进度。夹具在 Java 已响应后关闭 A 的回程连接 | A 两次读取遇到传输错误。在回程仍断开的时间内，B 正常读完并取得 274，另一个本地观察者确认 A 的设备已完成。A 用原凭据重连，从原游标续读，前后两段恰好拼成完整文本，所得结果为 42。模型调用记录中每个输入各出现一次。 |
 
-构建用例通过缓存固定下载内容和并发时序。断线用例用回环 TCP、真实 Java/Pi 和本地确定性模型；它覆盖控制端失去回程时的续读及账号隔离。独立网络命名空间、桌面窗口和签名包升级另有验收。[构建回归](../tests/build_concurrency.py) · [断线与取消回归](../tests/desktop-pi.cjs) · [桌面升级](desktop-upgrade.zh-CN.md)
+构建用例通过缓存固定下载内容和并发时序。断线用例用回环 TCP、真实 Java/Pi 和本地确定性模型，覆盖控制端失去回程时的续读及账号隔离。独立网络命名空间、桌面窗口和签名包升级另有验收。[构建回归](../tests/build_concurrency.py) · [断线与取消回归](../tests/desktop-pi.cjs) · [桌面升级](desktop-upgrade.zh-CN.md)
+
+同一提交在 GitHub 原生 Ubuntu 24.04 的后端作业中产生 **82 条 PASS**，包括并行构建、控制端断线和完整 120 秒时限。runner 跳过了需要普通用户网络命名空间的 9 项，这 9 项已在上述 WSL 运行中通过。[后端作业日志](https://github.com/cloudwallker/pipe-rpc-bridge/actions/runs/46238312563/job/141269213579)
+
+该提交的桌面工作流共 7 个作业成功。x64 与 ARM64 各自原生构建，两份包进入同一个私有测试签名归档，然后在各自架构上分别完成新装和任务执行中的 0.1.1 → 0.1.2 升级。这次 push 走测试签名流程，正式签名推广作业按条件跳过。[完整工作流](https://github.com/cloudwallker/pipe-rpc-bridge/actions/runs/46238312597) · [x64 在途升级](https://github.com/cloudwallker/pipe-rpc-bridge/actions/runs/46238312597/job/141270410740) · [ARM64 在途升级](https://github.com/cloudwallker/pipe-rpc-bridge/actions/runs/46238312597/job/141270410712)
 
 ## 历次完整运行
 
