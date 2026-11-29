@@ -40,10 +40,15 @@ for i in 0 1; do
 done
 
 dist=$repo/dists/stable
+days=${APT_VALID_DAYS:-7}
+[[ $days =~ ^[1-9][0-9]{0,2}$ && $days -le 365 ]] || { echo "APT_VALID_DAYS must be 1..365" >&2; exit 2; }
+valid_until=$(LC_ALL=C date -u -R -d "+$days days")
 apt-ftparchive -o APT::FTPArchive::Release::Origin="$package" \
   -o APT::FTPArchive::Release::Suite=stable -o APT::FTPArchive::Release::Codename=stable \
   -o 'APT::FTPArchive::Release::Architectures=amd64 arm64' \
-  -o APT::FTPArchive::Release::Components=main release "$dist" > "$stage/Release"
+  -o APT::FTPArchive::Release::Components=main release "$dist" |
+  sed '/^Valid-Until:/d' > "$stage/Release"
+printf 'Valid-Until: %s\n' "$valid_until" >> "$stage/Release"
 mv "$stage/Release" "$dist/Release"
 
 # A signing-only subkey may be selected by GnuPG for this primary key.

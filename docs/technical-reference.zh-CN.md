@@ -2,7 +2,7 @@
 
 这套系统让一个账号给自己名下的 Linux 电脑发送文本任务、查看 Pi 正在输出的文字、取回最终答案。运行 Pi 的是设备，发起操作的是 Electron 桌面端或 Python 命令行，中间由 Java 服务校验归属、转发请求。只想先跑通一遍，可从第 2 节开始。维护后端看第 3–6 节，准备分发 Linux 包看第 7–8 节。
 
-本文对应桌面端 **0.1.1**、Pi **1.6.1** 和[被复查的源码版本](https://github.com/cloudwallker/pipe-rpc-bridge/tree/cf24c8f75151a7e70dc1ae393f6fb3681c01d112)。[代码复查与本轮测试记录](code-review-2026-11-29.zh-CN.md)列出了仍然存在的问题及影响。
+本文对应桌面端 **0.1.2** 和 Pi **1.6.1**。[代码复查与修复记录](code-review-2026-11-29.zh-CN.md)保留了旧版的故障时序和修复版的回归结果。
 
 ## 1. 一份任务经过哪些进程
 
@@ -79,6 +79,8 @@ python3 scripts/pi-task.py --device desk cancel "$session" "$task"
 | 设备任务 | 每设备同时执行 1 份。原 ID、原文的重试可取得已有记录；不同设备各自可运行。 | 业务忙和短时转发限流都可能得到 429。检查设备上已有任务再发新 UUID。 |
 | Pi RPC | 一个会话最多 32 个在途请求，读写由专用线程负责。响应凭 ID 和命令名匹配，异步事件另行排队。 | 8 个线程可在一个 Pi 上并发查询；慢读端造成背压，超出上限会显式失败。 |
 
+中继先鉴权、核对设备归属，收到并验证任务正文后才申请转发名额。两个 Java 服务在创建 HTTP 服务器前设置 OpenJDK 入站请求接收时限，默认 10 秒；请求体未读完也会在计时器触发时关闭连接。这个时限与中继请求上游的超时、单份 Pi 任务的执行时限各自计时。把服务嵌入已创建 HTTP 服务器的 JVM 时，需在 JVM 启动时配置 `-Dsun.net.httpserver.maxReqTime=10`，因为默认实现会缓存该属性。[接收与转发顺序](../src/main/java/bridge/rpc/AccountRelay.java) · [OpenJDK 21 时限实现](https://github.com/openjdk/jdk21u/blob/master/src/jdk.httpserver/share/classes/sun/net/httpserver/ServerImpl.java)
+
 中继按认证结果选择设备。设备以 `(owner, task)` 在当前实例查记录，返回时中继检查 `owner/device/session/task` 并重新构造允许的字段。客户端再核对可见标识。将 A 的任务 UUID 复制到 B 的请求中，本身既不会选中 A 的设备，也不能取出 A 的正文。测试同时核对两个方向的文本、结束答案、真实模型调用次数和取消后的另一账号。[中继源码](../src/main/java/bridge/rpc/AccountRelay.java) · [双账号验收](../tests/task_checks.py)
 
 **保留和容量。** 请求正文最大 16 KiB，prompt 最多 2048 个 UTF-16 代码单元，部分表情占两个单元。远程文本不能以 `/` 或 `!` 开头。输出上限 8192 个代码单元。每实例保留最近 32 份记录，还记住最多 4096 个已用的账号与 ID 组合；被淘汰的任务返回 410，已用集合满后不再接受新 ID。设备重启生成新的 `session`，此前的结果会丢失。需要归档时应在有效期内将最终结果导出。[限额实现](../src/main/java/bridge/rpc/DeviceTasks.java)
@@ -87,7 +89,7 @@ python3 scripts/pi-task.py --device desk cancel "$session" "$task"
 
 Java 的 `ProcessBuilder` 启动 Pi，并要求三条独立管道。一个线程将命令编码为 UTF-8、按 LF 分帧写入 stdin；第二个线程从 stdout 解析响应和异步事件；第三个线程持续排空 stderr。子进程的 stderr 若写满，即使 stdout 的协议正确，子进程也可能阻塞。合并 stderr 和 stdout 又会让诊断文字被当成 RPC 帧。每帧最多 256 Ki 个 Java 字符。格式错误、截断帧或异常响应 ID 会使会话失败，并通知等待中的调用方。[PiRpcSession](../src/main/java/bridge/rpc/PiRpcSession.java) · [上游 RPC](https://github.com/earendil-works/pi/blob/v1.6.1/packages/coding-agent/docs/rpc.md)
 
-要区分两个缓冲区。Java 与单个 Pi 之间的原始事件队列满 128 条后，会话显式失败。设备给远程观察者保留的公开事件窗口滚动淘汰旧项，由 `lost` 指出缺口；设备仍可能成功完成任务。关闭客户端只停止观察。任务的执行时限为 120 秒；等待 prompt 确认另有 12 秒上限。设备发出 abort 后，其结算等待窗最多 5 秒，且受剩余任务时间约束。[会话并发测试](../tests/SessionChecks.java) · [取消窗口的复查](code-review-2026-11-29.zh-CN.md)
+要区分两个缓冲区。Java 与单个 Pi 之间的原始事件队列满 128 条后，会话显式失败。设备给远程观察者保留的公开事件窗口滚动淘汰旧项，由 `lost` 指出缺口；设备仍可能成功完成任务。关闭客户端只停止观察。任务执行时限为 120 秒，通常最多等 12 秒取得 prompt 启动确认。等确认期间收到取消，设备会及时派发一次 abort。即使启动确认丢失，Pi 已发出的取消结算仍能确认终态；未取得结算时，abort 后最多再等 5 秒，且受剩余任务时间约束。[会话并发测试](../tests/SessionChecks.java) · [任务生命周期回归](../tests/TaskEngineChecks.java)
 
 嵌入带工具的 Pi 时，宿主消费事件，按 `toolCallId` 关联启动和结束。测试工具写入一份本地收据。写前取消可得到 0 份，写后取消仍有 1 份。只看到启动就断线，应标记 `UNKNOWN`；已经收到结束事件，则保留工具报告的结果。处理这种情况需核对业务收据或自己的幂等记录，不能仅根据“连接已断”重新执行有副作用的操作。[九种工具时序及观察](tool-execution.zh-CN.md)
 
@@ -97,7 +99,7 @@ Java 的 `ProcessBuilder` 启动 Pi，并要求三条独立管道。一个线程
 
 书签键由中继 origin 与账号凭据共同派生。每个键保存最近一份任务的设备、实例、任务 ID 和确认的游标，总共保留最多 64 个键。磁盘书签不保存凭据、原文、已显示的文本和最终答案。关闭后在同一用户目录、使用原凭据重新连接，可从书签位置续看同一任务并单独取完整结果。重新输入凭据、设备服务持续运行、记录仍在保留期，是升级后恢复的三个条件。凭据轮换会改变书签键。[书签实现](../desktop/bookmarks.cjs) · [升级验收](desktop-upgrade.zh-CN.md)
 
-账号切换时中止旧请求。桌面主进程检验 IPC 消息来自预期窗口、主框架和本地页面，Renderer 启用了沙箱和上下文隔离。普通连接中断时可按原 ID 查询。当前版本对于代理返回 504、忙设备上第二次提交、最后一页书签写失败有已知边界；对应的恢复动作在第 9 节。[桌面入口](../desktop/main.cjs) · [复查报告](code-review-2026-11-29.zh-CN.md)
+账号切换时中止旧请求。桌面主进程检验 IPC 消息来自预期窗口、主框架和本地页面，Renderer 启用了沙箱和上下文隔离。提交遇到连接中断、HTTP 408 或 5xx 时，界面保留原任务 ID 和原文，先查询设备。另一份提交等待确认时，原任务仍可观察和取消。已显示的事件页若未能写入书签，点击“继续查看”会补写该页，然后续读或显示最终结果。[桌面实现](../desktop/main.cjs) · [打包窗口回归](../tests/desktop-ui.cjs)
 
 ## 7. Electron 如何分发 x64 和 arm64 预编译包
 
@@ -108,7 +110,7 @@ Java 的 `ProcessBuilder` 启动 Pi，并要求三条独立管道。一个线程
 | Node / Electron 的架构名 | `x64` | `arm64` |
 | Linux 内核架构 | `x86_64` | `aarch64` |
 | Debian 包架构 | `amd64` | `arm64` |
-| 当前签名快照内文件 | `pipe-rpc-desktop_0.1.1_amd64.deb` | `pipe-rpc-desktop_0.1.1_arm64.deb` |
+| 当前签名快照内文件 | `pipe-rpc-desktop_0.1.2_amd64.deb` | `pipe-rpc-desktop_0.1.2_arm64.deb` |
 
 项目锁定 Electron 45.3.2、electron-builder 26.15.3。两个原生 Ubuntu 24.04 runner 分别检出同一提交，校验 `process.arch`、`dpkg --print-architecture`，各自 `npm ci`、测试和打包。工作流使用系统 FPM 1.17.0 并设置 `USE_SYSTEM_FPM=true`。对应架构在各自宿主执行下列打包命令。[依赖和 DEB 配置](../desktop/package.json) · [实际工作流](../.github/workflows/linux-desktop.yml)
 
@@ -128,20 +130,20 @@ sha256sum dist/*.deb
 本项目签的是 **APT 仓库的 Release 元数据**。客户机先用该源专属的 `Signed-By` 公钥验证 `InRelease`，再用其中的摘要核对 `Packages`，最后按包索引核对下载 DEB 的 SHA-256 和大小。HTTPS 另行验证服务器证书与主机名。校验一个从同处下载的裸 SHA-256 只能判断文件内容是否相符，发布者身份要从已经建立的签名信任链得到。[Debian apt-secure](https://manpages.debian.org/stable/apt/apt-secure.8.en.html)
 
 1. **组装。** 两个架构的 DEB 必须包名、版本相同。脚本在临时目录生成 `pool/main/{arch}/` 和 `dists/stable/main/binary-{arch}/Packages[.gz]`，汇总为 `Release`。[生成脚本](../scripts/release/make-apt-repo.sh)
-2. **签名。** 脚本根据完整主密钥指纹导出最小公钥，用 GnuPG 生成内联签名 `InRelease`，再用 `gpgv` 自验。默认 `test` 工作流使用当次临时签名密钥。手动从 main 选择 `release` 才读发行环境的签名配置，并生成签名工件；托管长期 HTTPS 源、管理信任根与密钥轮换仍由发布者负责。
+2. **签名与推广。** 脚本根据完整主密钥指纹导出公钥，用 GnuPG 生成内联签名 `InRelease`，再用 `gpgv` 自验。CI 测试索引包含 2 天有效期。手动从 main 选择 `release` 后，也须先用同一测试归档通过双架构新装和升级，再用原 DEB 生成正式签名工件。推广前核对上次已部署索引的固定摘要、签名、版本和分架构包摘要。正式索引的有效期默认 30 天。[发行环境与首次建源](desktop.zh-CN.md)
 3. **客户端验收。** 独立渠道确认发布者的完整指纹，把相应公钥放入该源专用 keyring，源定义通过 `Signed-By` 引用它。私有测试链分别改变 CA、主机名、仓库公钥，验证三种错误均被拒绝。安装作业另从签名的本地文件源新装；升级作业在测试机上使用同一 HTTPS 地址切换签名快照。[APT 检验](../scripts/release/check-apt.py) · [HTTPS 用例](../tests/apt_https.py)
-4. **在途升级。** 测试先生成 0.1.0 快照，再签 0.1.1，断言新版已签 `Date` 严格递增。在两个架构上都先装旧包，A、B 两个窗口各自跑 Pi 任务。关闭 A，执行实际 APT 升级，B 保持原进程运行。用新版重开 A 并输入原凭据，核对原任务 ID、游标和完整答案，再卸载。若 `apt-get update` 成功而候选仍旧，查看 `apt-cache policy pipe-rpc-desktop`、是否重新下载 `Packages`、两次签名的 `Date`。[完整验收与首次失败的原因](desktop-upgrade.zh-CN.md)
+4. **在途升级。** 私有测试先生成 0.1.1 快照，再签 0.1.2，检查新版已签 `Date` 严格递增。两个原生架构都先装旧包，A、B 两个窗口各自跑 Pi 任务。关闭 A，执行实际 APT 升级，B 保持原进程运行。用新版重开 A 并输入原凭据，核对原任务 ID、游标和完整答案，再卸载。若 `apt-get update` 成功而候选仍旧，查看 `apt-cache policy pipe-rpc-desktop`、是否重新下载 `Packages`、两次签名的 `Date`。[升级验收与排错](desktop-upgrade.zh-CN.md)
 
-本轮核对的既有 CI 有 7 个成功作业，覆盖双原生架构构建、新装及在途升级。其范围是私有临时源和现有环境。正式签名模式的升级门槛、版本单调性及索引过期策略见[代码复查](code-review-2026-11-29.zh-CN.md)。[双架构 CI](https://github.com/cloudwallker/pipe-rpc-bridge/actions/runs/46230816246)
+用私有临时源可验收签名链、索引有效期、新装和在途升级。真实发行密钥的保管、实际部署以及用户安装时信任的公钥，需在目标发行环境验证。[代码复查与修复记录](code-review-2026-11-29.zh-CN.md) · [双架构工作流](../.github/workflows/linux-desktop.yml)
 
 ## 9. 值班时先判断哪一段出问题
 
 | 观察 | 先做什么 |
 | --- | --- |
 | 收到 401，或已连接却看不到目标 | 401 先核对使用的是该中继的账号凭据。设备列表为空或跨账号请求得到 404 时，核对注册表 owner 和设备 ID，以及中继是否已重启载入。 |
-| 设备在列表里，查询状态却收到 502/503 | 分别检查中继到设备的网络、证书、设备服务和其中常驻 Pi 的存活。设备空闲时状态接口依赖该 Pi。重启端点会令已有任务实例失效，先保存仍可读取的结果。 |
-| 刚提交就断线或出现 504 | 保存原设备、实例、任务 ID，先查事件或结果。桌面端遇 504 可用同一凭据重连取最近书签；CLI 用首次输出的标识续查。若必须重提，使用原 ID 和原文，避免给仍在运行的任务再生成一次调用。 |
-| 忙时新任务被拒，旧窗口也停更 | 429 时等待设备释放。若收到 429 后原任务已停止刷新，点击“继续查看”恢复观察，再依据终态决定后续操作。 |
+| 设备在列表里，状态探针异常 | 独立设备上的常驻 Pi 退出时，`/state` 返回 200、原实例 ID、任务引擎的忙闲状态和 `stateProbeUnavailable:true`；仍可提交新任务。若请求本身收到 502/503，另外检查中继到设备的网络、证书和设备服务。在重启端点前保存仍可读取的结果。 |
+| 刚提交就断线或出现 504 | 0.1.2 会先查询原任务，回执未确认期间锁住普通发送。若设备暂时找不到任务，可继续查询或显式使用原 ID 和原文重提。CLI 用首次输出的标识续查。 |
+| 忙时新任务被拒 | 429 时等待设备释放。原任务应持续刷新并可取消；重试新任务前先确认上一份的终态。 |
 | 进度有缺口或重开后少了先前文字 | 查看 `lost`、`first` 和书签游标。重开后按保存点续读，完成时取 `result.text`。本地书签写失败时，先记录原 ID，必要时从已知游标用 CLI 核对。 |
 | 出现 409、410 或 unknown | 409 先查设备实例和原提交正文；410 表示记录已淘汰；`unknown` 表示结果未确认。保留原标识和错误码再判断后续操作。 |
 | 装包后启动失败 | 依次核对 DEB 架构、安装后主程序的 ELF Machine、系统库、普通用户及图形会话。若进入界面后才失败，再排查中继连接。 |

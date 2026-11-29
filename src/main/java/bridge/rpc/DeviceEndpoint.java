@@ -81,7 +81,7 @@ public final class DeviceEndpoint {
             pending = session.request(command);
         } catch (IOException notQueued) {
             if (abort) abortDispatched.set(false);
-            error(exchange, 503, "request not queued");
+            unavailable(exchange, state, "request not queued");
             return;
         }
         JsonNode response;
@@ -92,7 +92,7 @@ public final class DeviceEndpoint {
             error(exchange, 503, abort ? "abort outcome unknown" : "device interrupted");
             return;
         } catch (Exception failed) {
-            error(exchange, 503, abort ? "abort outcome unknown" : "Pi unavailable");
+            unavailable(exchange, state, abort ? "abort outcome unknown" : "Pi unavailable");
             return;
         }
         if (!response.path("success").isBoolean() || !response.path("success").booleanValue()) {
@@ -111,6 +111,16 @@ public final class DeviceEndpoint {
             result.put("accepted", true);
         }
         reply(exchange, 200, result);
+    }
+
+    private void unavailable(HttpExchange exchange, boolean state, String reason) throws IOException {
+        if (state && tasks != null) {
+            // Standalone tasks launch independent processes in the same device epoch.
+            reply(exchange, 200, JSON.createObjectNode().put("device", device).put("session", epoch)
+                    .put("isStreaming", tasks.busy()).put("stateProbeUnavailable", true));
+        } else {
+            error(exchange, 503, reason);
+        }
     }
 
     private void handleTask(HttpExchange exchange, TaskHttp.Route route) throws IOException {

@@ -72,15 +72,13 @@ jobs:
           path: desktop/dist/*.deb
           if-no-files-found: error
           retention-days: 7
-      - name: Check out the previously verified 0.1.0 desktop
-        if: inputs.signing != 'release'
+      - name: Check out the previously verified 0.1.1 desktop
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
-          ref: c8d293a5d4eb25e3630fb670cd185388e26a0a40
+          ref: c448dbe498b8548c9459a968f3c7df058f8510b0
           path: baseline
           persist-credentials: false
       - name: Package the upgrade baseline on its native architecture
-        if: inputs.signing != 'release'
         working-directory: baseline/desktop
         env:
           NATIVE_ARCH: ${{ matrix.arch }}
@@ -94,9 +92,8 @@ jobs:
           debs=(dist/*.deb)
           test "${#debs[@]}" = 1
           test "$(dpkg-deb -f "${debs[0]}" Architecture)" = "$DEB_ARCH"
-          test "$(dpkg-deb -f "${debs[0]}" Version)" = 0.1.0
+          test "$(dpkg-deb -f "${debs[0]}" Version)" = 0.1.1
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
-        if: inputs.signing != 'release'
         with:
           name: baseline-deb-${{ matrix.deb }}
           path: baseline/desktop/dist/*.deb
@@ -107,10 +104,11 @@ jobs:
     needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 20
-    environment: ${{ inputs.signing == 'release' && 'desktop-release' || 'desktop-test' }}
+    environment: desktop-test
     outputs:
       fingerprint: ${{ steps.sign.outputs.fingerprint }}
       version: ${{ steps.sign.outputs.version }}
+      archive_sha256: ${{ steps.check.outputs.archive_sha256 }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -120,7 +118,6 @@ jobs:
           pattern: desktop-deb-*
           path: artifacts
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
-        if: inputs.signing != 'release'
         with:
           pattern: baseline-deb-*
           path: artifacts
@@ -132,29 +129,16 @@ jobs:
       - name: Sign and verify the APT snapshot
         id: sign
         env:
-          SIGN_MODE: ${{ inputs.signing || 'test' }}
-          EXPECTED_PRIMARY_FPR: ${{ inputs.signing == 'release' && vars.APT_SIGNING_FINGERPRINT || '' }}
-          SIGNING_KEY_B64: ${{ inputs.signing == 'release' && secrets.APT_SIGNING_KEY_B64 || '' }}
-          APT_SIGNING_PASSPHRASE: ${{ inputs.signing == 'release' && secrets.APT_SIGNING_PASSPHRASE || '' }}
+          APT_VALID_DAYS: '2'
         run: |
           set -euo pipefail
           export GNUPGHOME
           GNUPGHOME=$(mktemp -d)
           trap 'gpgconf --kill gpg-agent || true; rm -rf -- "$GNUPGHOME"' EXIT
-          if [[ "$SIGN_MODE" == release ]]; then
-            test "$GITHUB_EVENT_NAME" = workflow_dispatch
-            test "$GITHUB_REF" = refs/heads/main
-            : "${SIGNING_KEY_B64:?configure a release signing key}"
-            : "${EXPECTED_PRIMARY_FPR:?configure the independently verified primary fingerprint}"
-            printf '%s' "$SIGNING_KEY_B64" | base64 --decode | gpg --batch --import
-            APT_SIGNING_FINGERPRINT=${EXPECTED_PRIMARY_FPR^^}
-          else
-            gpg --batch --pinentry-mode loopback --passphrase '' \
-              --quick-generate-key 'Snapshot Test <test@example.invalid>' ed25519 sign 7d
-            APT_SIGNING_FINGERPRINT=$(gpg --list-secret-keys --with-colons |
-              awk -F: '$1 == "fpr" && !seen++ { print $10 }')
-          fi
-          unset SIGNING_KEY_B64
+          gpg --batch --pinentry-mode loopback --passphrase '' \
+            --quick-generate-key 'Snapshot Test <test@example.invalid>' ed25519 sign 7d
+          APT_SIGNING_FINGERPRINT=$(gpg --list-secret-keys --with-colons |
+            awk -F: '$1 == "fpr" && !seen++ { print $10 }')
           export APT_SIGNING_FINGERPRINT
           shopt -s nullglob
           amd=(artifacts/desktop-deb-amd64/*.deb)
@@ -162,33 +146,30 @@ jobs:
           test "${#amd[@]}" = 1
           test "${#arm[@]}" = 1
           version=$(dpkg-deb -f "${amd[0]}" Version)
-          if [[ "$SIGN_MODE" == test ]]; then
-            old_amd=(artifacts/baseline-deb-amd64/*.deb)
-            old_arm=(artifacts/baseline-deb-arm64/*.deb)
-            test "${#old_amd[@]}" = 1
-            test "${#old_arm[@]}" = 1
-            dpkg --compare-versions "$(dpkg-deb -f "${old_amd[0]}" Version)" lt "$version"
-            bash scripts/release/make-apt-repo.sh "${old_amd[0]}" "${old_arm[0]}" baseline-snapshot
-            tar -cf apt-baseline.tar -C baseline-snapshot .
-            # Release dates have one-second resolution. Publish the candidate after the baseline.
-            sleep 1
-          fi
+          old_amd=(artifacts/baseline-deb-amd64/*.deb)
+          old_arm=(artifacts/baseline-deb-arm64/*.deb)
+          test "${#old_amd[@]}" = 1
+          test "${#old_arm[@]}" = 1
+          dpkg --compare-versions "$(dpkg-deb -f "${old_amd[0]}" Version)" lt "$version"
+          bash scripts/release/make-apt-repo.sh "${old_amd[0]}" "${old_arm[0]}" baseline-snapshot
+          tar -cf apt-baseline.tar -C baseline-snapshot .
+          # Release dates have one-second resolution. Publish the candidate after the baseline.
+          sleep 1
           bash scripts/release/make-apt-repo.sh "${amd[0]}" "${arm[0]}" snapshot
-          if [[ "$SIGN_MODE" == test ]]; then
-            release_time() {
-              local header
-              header=$(sed -n 's/^Date: //p' "$1/dists/stable/InRelease")
-              test -n "$header" && date -u -d "$header" +%s
-            }
-            old_time=$(release_time baseline-snapshot)
-            new_time=$(release_time snapshot)
-            if (( new_time <= old_time )); then
-              echo 'Candidate Release date must be newer than the baseline.' >&2
-              exit 1
-            fi
+          release_time() {
+            local header
+            header=$(sed -n 's/^Date: //p' "$1/dists/stable/InRelease")
+            test -n "$header" && date -u -d "$header" +%s
+          }
+          old_time=$(release_time baseline-snapshot)
+          new_time=$(release_time snapshot)
+          if (( new_time <= old_time )); then
+            echo 'Candidate Release date must be newer than the baseline.' >&2
+            exit 1
           fi
           printf 'fingerprint=%s\nversion=%s\n' "$APT_SIGNING_FINGERPRINT" "$version" >> "$GITHUB_OUTPUT"
       - name: Read the signed snapshot as an APT client
+        id: check
         env:
           EXPECTED_PRIMARY_FPR: ${{ steps.sign.outputs.fingerprint }}
           PACKAGE_VERSION: ${{ steps.sign.outputs.version }}
@@ -196,8 +177,8 @@ jobs:
           python3 scripts/release/check-apt.py snapshot snapshot/publisher.gpg \
             "$EXPECTED_PRIMARY_FPR" pipe-rpc-desktop "$PACKAGE_VERSION"
           tar -cf apt-snapshot.tar -C snapshot .
+          printf 'archive_sha256=%s\n' "$(sha256sum apt-snapshot.tar | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
       - name: Test loopback HTTPS with valid and incorrect trust anchors
-        if: inputs.signing != 'release'
         env:
           EXPECTED_PRIMARY_FPR: ${{ steps.sign.outputs.fingerprint }}
           PACKAGE_VERSION: ${{ steps.sign.outputs.version }}
@@ -206,12 +187,11 @@ jobs:
             "$EXPECTED_PRIMARY_FPR" pipe-rpc-desktop "$PACKAGE_VERSION"
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
-          name: apt-${{ inputs.signing || 'test' }}
+          name: apt-test
           path: apt-snapshot.tar
           if-no-files-found: error
           retention-days: 7
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
-        if: inputs.signing != 'release'
         with:
           name: apt-baseline-test
           path: apt-baseline.tar
@@ -241,9 +221,10 @@ jobs:
         run: npm ci --ignore-scripts
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
-          name: apt-${{ inputs.signing || 'test' }}
+          name: apt-test
       - name: Install through Signed-By and launch the installed application
         env:
+          ARCHIVE_SHA256: ${{ needs.archive.outputs.archive_sha256 }}
           EXPECTED_PRIMARY_FPR: ${{ needs.archive.outputs.fingerprint }}
           PACKAGE_VERSION: ${{ needs.archive.outputs.version }}
           DEB_ARCH: ${{ matrix.arch }}
@@ -253,6 +234,7 @@ jobs:
           set -euo pipefail
           snapshot=$(mktemp -d /var/tmp/pipe-apt-XXXXXX)
           chmod 755 "$snapshot"
+          printf '%s  apt-snapshot.tar\n' "$ARCHIVE_SHA256" | sha256sum --check --status
           tar -xf apt-snapshot.tar -C "$snapshot"
           fpr=$(gpg --batch --with-colons --show-keys "$snapshot/publisher.gpg" |
             awk -F: '$1 == "fpr" && !seen++ {print $10}')
@@ -288,7 +270,6 @@ jobs:
           if command -v pipe-rpc-desktop; then exit 1; fi
 
   upgrade:
-    if: inputs.signing != 'release'
     needs: archive
     strategy:
       fail-fast: false
@@ -320,7 +301,70 @@ jobs:
           bash build.sh
       - name: Upgrade the installed client during two live Pi tasks
         env:
+          ARCHIVE_SHA256: ${{ needs.archive.outputs.archive_sha256 }}
           EXPECTED_PRIMARY_FPR: ${{ needs.archive.outputs.fingerprint }}
-          UI_FROM_VERSION: '0.1.0'
+          UI_FROM_VERSION: '0.1.1'
           UI_TO_VERSION: ${{ needs.archive.outputs.version }}
-        run: bash scripts/release/test-desktop-upgrade.sh apt-baseline.tar apt-snapshot.tar "$RUNNER_TEMP/pi/node_modules/.bin/pi"
+        run: |
+          set -euo pipefail
+          printf '%s  apt-snapshot.tar\n' "$ARCHIVE_SHA256" | sha256sum --check --status
+          bash scripts/release/test-desktop-upgrade.sh apt-baseline.tar apt-snapshot.tar "$RUNNER_TEMP/pi/node_modules/.bin/pi"
+
+  promote:
+    if: github.event_name == 'workflow_dispatch' && inputs.signing == 'release' && github.ref == 'refs/heads/main'
+    needs: [archive, install, upgrade]
+    runs-on: ubuntu-24.04
+    environment: desktop-release
+    concurrency: promote-stable-desktop
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: apt-test
+      - name: Install APT metadata tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y apt-utils
+      - name: Verify the tested archive and sign its original packages
+        env:
+          ARCHIVE_SHA256: ${{ needs.archive.outputs.archive_sha256 }}
+          VERSION: ${{ needs.archive.outputs.version }}
+          APT_SIGNING_FINGERPRINT: ${{ vars.APT_SIGNING_FINGERPRINT }}
+          SIGNING_KEY_B64: ${{ secrets.APT_SIGNING_KEY_B64 }}
+          APT_SIGNING_PASSPHRASE: ${{ secrets.APT_SIGNING_PASSPHRASE }}
+          PUBLISHED_ORIGIN: ${{ vars.APT_PUBLISHED_ORIGIN }}
+          PUBLISHED_CHECKPOINT: ${{ vars.APT_PUBLISHED_INRELEASE_SHA256 }}
+          APT_VALID_DAYS: ${{ vars.APT_VALID_DAYS || '30' }}
+        run: |
+          set -euo pipefail
+          : "${SIGNING_KEY_B64:?configure a release signing key}"
+          : "${APT_SIGNING_FINGERPRINT:?configure the trusted primary fingerprint}"
+          : "${PUBLISHED_CHECKPOINT:?configure the published InRelease digest or INITIAL}"
+          printf '%s  apt-snapshot.tar\n' "$ARCHIVE_SHA256" | sha256sum --check --status
+          mkdir tested
+          tar -xf apt-snapshot.tar -C tested
+          export GNUPGHOME
+          GNUPGHOME=$(mktemp -d)
+          trap 'gpgconf --kill gpg-agent || true; rm -rf -- "$GNUPGHOME"' EXIT
+          printf '%s' "$SIGNING_KEY_B64" | base64 --decode | gpg --batch --import
+          unset SIGNING_KEY_B64
+          pkg=pipe-rpc-desktop
+          bash scripts/release/make-apt-repo.sh "tested/pool/main/amd64/${pkg}_${VERSION}_amd64.deb" \
+            "tested/pool/main/arm64/${pkg}_${VERSION}_arm64.deb" snapshot
+          for arch in amd64 arm64; do
+            path="pool/main/$arch/${pkg}_${VERSION}_${arch}.deb"
+            cmp "tested/$path" "snapshot/$path"
+          done
+          python3 scripts/release/check-promotion.py "$PUBLISHED_ORIGIN" "$PUBLISHED_CHECKPOINT" snapshot "$pkg" "$VERSION"
+          python3 scripts/release/check-apt.py snapshot snapshot/publisher.gpg "$APT_SIGNING_FINGERPRINT" "$pkg" "$VERSION"
+          tar -cf apt-release.tar -C snapshot .
+          sha256sum snapshot/dists/stable/InRelease
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: apt-release
+          path: apt-release.tar
+          if-no-files-found: error
+          retention-days: 7

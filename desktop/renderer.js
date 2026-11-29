@@ -6,6 +6,7 @@ let generation = 0
 let watchId = 0
 let task = null
 let after = 0
+let displayedPage = null
 let sending = false
 let unconfirmedPrompt = null
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
@@ -15,6 +16,7 @@ async function invoke(name, ...args) {
   if (!response.ok) {
     const error = new Error(response.message)
     error.status = response.status
+    error.deliveryUncertain = response.deliveryUncertain
     throw error
   }
   return response.data
@@ -25,6 +27,7 @@ function resetTask() {
   task = null
   unconfirmedPrompt = null
   after = 0
+  displayedPage = null
   el('task').hidden = true
   for (const id of ['identity', 'progress', 'result', 'gap', 'state']) el(id).textContent = ''
   el('gap').hidden = true
@@ -62,6 +65,17 @@ function showError(error) {
   notice(error.message)
 }
 
+function renderPage(page) {
+  if (page.lost) {
+    el('gap').textContent = '较早的执行进度已过期。任务结束后可查看完整结果。'
+    el('gap').hidden = false
+  }
+  for (const event of page.events) {
+    if (event.kind === 'text') el('progress').append(document.createTextNode(event.text))
+  }
+  el('state').textContent = stateLabels[page.state]
+}
+
 async function watch() {
   const id = ++watchId
   const ref = task
@@ -71,26 +85,25 @@ async function watch() {
   el('resume').hidden = true
   while (id === watchId) {
     try {
-      const page = await invoke('events', ref, after)
-      if (id !== watchId) return
+      if (!displayedPage) {
+        const page = await invoke('events', ref, after)
+        if (id !== watchId) return
+        // An event page confirms the original submission reached the device.
+        unconfirmedPrompt = null
+        el('retrySubmit').hidden = true
+        el('send').disabled = sending
+        renderPage(page)
+        displayedPage = page
+      }
       if (retryNotice && el('notice').textContent === retryNotice) notice('')
       retryNotice = ''
-      // Receiving a page proves the original submission reached the device.
-      unconfirmedPrompt = null
-      el('retrySubmit').hidden = true
-      if (page.lost) {
-        el('gap').textContent = '较早的执行进度已过期。任务结束后可查看完整结果。'
-        el('gap').hidden = false
-      }
-      for (const event of page.events) {
-        if (event.kind === 'text') el('progress').append(document.createTextNode(event.text))
-      }
-      el('state').textContent = stateLabels[page.state]
+      const page = displayedPage
       if (page.next !== after) {
-        after = page.next
-        await invoke('checkpoint', ref, after)
+        await invoke('checkpoint', ref, page.next)
         if (id !== watchId) return
+        after = page.next
       }
+      displayedPage = null
       if (page.more) { retryDelay = 500; continue }
       if (page.state === 'queued' || page.state === 'running') { retryDelay = 500; await wait(350); continue }
       const result = await invoke('result', ref)
@@ -101,7 +114,7 @@ async function watch() {
       return
     } catch (error) {
       if (id !== watchId) return
-      if ([0, 429, 502, 503].includes(error.status)) {
+      if (error.deliveryUncertain || error.status === 429) {
         retryNotice = error.message + '，正在重新获取进度。'
         notice(retryNotice)
         await wait(retryDelay)
@@ -114,7 +127,12 @@ async function watch() {
         notice('尚未找到这份任务。可以继续查询，或用原任务 ID 和原文重新提交。')
         el('retrySubmit').hidden = false
       }
-      el('resume').hidden = [409, 410].includes(error.status)
+      const expired = [409, 410].includes(error.status)
+      if (expired) {
+        unconfirmedPrompt = null
+        el('send').disabled = sending
+      }
+      el('resume').hidden = expired
       el('cancel').disabled = true
       return
     }
@@ -143,7 +161,7 @@ el('connect').addEventListener('submit', async event => {
 el('disconnect').addEventListener('click', () => { void signOut() })
 el('compose').addEventListener('submit', async event => {
   event.preventDefault()
-  if (sending) return
+  if (sending || unconfirmedPrompt !== null) return
   const gen = generation
   const prompt = el('prompt').value
   if (!prompt.trim()) { notice('请输入任务文本'); return }
@@ -157,18 +175,19 @@ el('compose').addEventListener('submit', async event => {
     if (gen !== generation) return
     showTask(ref, 0)
     notice('')
-    el('prompt').value = ''
+    if (el('prompt').value === prompt) el('prompt').value = ''
     void watch()
   } catch (error) {
     if (gen !== generation) return
-    if (ref && [0, 502, 503].includes(error.status)) {
+    if (ref && error.deliveryUncertain) {
       showTask(ref, 0)
       unconfirmedPrompt = prompt
+      if (el('prompt').value === prompt) el('prompt').value = ''
       notice('提交回执未确认，正在按原任务 ID 查询。')
       void watch()
     } else showError(error)
   } finally {
-    if (gen === generation) { sending = false; el('send').disabled = false }
+    if (gen === generation) { sending = false; el('send').disabled = unconfirmedPrompt !== null }
   }
 })
 el('resume').addEventListener('click', () => { if (task) { el('cancel').disabled = false; void watch() } })
@@ -189,9 +208,11 @@ el('retrySubmit').addEventListener('click', async () => {
   } catch (error) {
     if (gen !== generation || task !== ref) return
     showError(error)
-    if ([0, 502, 503, 429].includes(error.status)) void watch()
+    if (error.deliveryUncertain || error.status === 429) void watch()
+    else if ([409, 410].includes(error.status)) unconfirmedPrompt = null
+    else if (unconfirmedPrompt !== null) el('retrySubmit').hidden = false
   } finally {
-    if (gen === generation) { sending = false; el('send').disabled = false }
+    if (gen === generation) { sending = false; el('send').disabled = unconfirmedPrompt !== null }
   }
 })
 el('cancel').addEventListener('click', async () => {

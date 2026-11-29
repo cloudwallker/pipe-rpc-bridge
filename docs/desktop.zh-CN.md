@@ -26,13 +26,22 @@ npm exec -- electron-builder --linux deb --arm64 --publish never
 
 ## APT 发行与信任
 
-升级旧客户端时，如何确认正在运行的任务还能找回、另一账号是否继续收取结果，见[从 0.1.0 升至 0.1.1 的真实安装验收](desktop-upgrade.zh-CN.md)。
+私有源验收覆盖 0.1.1 到 0.1.2 的双架构升级。测试让两个账号各自运行 Pi，检查一个窗口重启后能否续看、另一个窗口能否继续取得自己的结果。[在途升级步骤与记录](desktop-upgrade.zh-CN.md)
 
 从 Electron 上游预编译件到包内 ELF、系统依赖和仓库签名的完整示例见[双架构 Linux 发行指南](electron-linux.zh-CN.md)。
 
 `Linux desktop` 工作流先分别构建两个 DEB，再汇总到一个 APT 快照。安装作业在各自架构从 `Signed-By` 限定的源安装，检查主程序 ELF，以普通用户加载实际窗口再卸载。工作流产物保留 7 天。默认分支推送和相关 PR 使用临时练习密钥，每次的指纹可能不同。只有独立的发行密钥适合给长期用户建立信任。[工作流](../.github/workflows/linux-desktop.yml)
 
-正式签名由有权限的维护者在 main 上手动运行工作流，选择 `release`。在 GitHub 的 `desktop-release` 环境限制受信分支和审批，配置 secret `APT_SIGNING_KEY_B64`（导出的签名密钥材料的 base64 编码）和变量 `APT_SIGNING_FINGERPRINT`（经独立渠道核对的主密钥完整指纹）。加密的密钥另需 secret `APT_SIGNING_PASSPHRASE`。签名步骤使用独立的临时 GnuPG 目录。测试与正式快照分别命名为 `apt-test` 和 `apt-release`。
+正式签名由维护者在 main 上手动选择 `release`。流程先用临时钥生成测试快照，通过两种架构的新装和在途升级，再进入受保护的 `desktop-release` 环境。从验收过的归档中取出同一对 DEB 原样签成正式快照。测试与正式工件分别叫 `apt-test` 和 `apt-release`。
+
+| 发行环境配置 | 作用 |
+| --- | --- |
+| `APT_SIGNING_KEY_B64`、`APT_SIGNING_PASSPHRASE` | secret，签名材料由临时 GnuPG 目录读取；有口令的密钥另配口令。 |
+| `APT_SIGNING_FINGERPRINT` | 通过独立渠道核对的完整主密钥指纹。 |
+| `APT_PUBLISHED_ORIGIN`、`APT_PUBLISHED_INRELEASE_SHA256` | 已发布软件源的 HTTPS 根地址和上一个已发布 `InRelease` 的 SHA-256。首次建立源时显式设置摘要变量为 `INITIAL`，流程还会确认源上没有已发布索引。 |
+| `APT_VALID_DAYS` | 已签索引有效天数，范围 1–365。CI 测试索引为 2 天，正式环境默认 30 天，单独运行脚本默认 7 天。请在过期前刷新索引。 |
+
+环境应限制受信分支和审批。将上次正式版本的两个架构分别与待发布包比较，拒绝降级或同版本换字节。部署正式快照后，把实际部署的 `InRelease` 摘要记入受保护环境，供下一次比对。[生成和校验索引](../scripts/release/make-apt-repo.sh) · [发行流水线](../.github/workflows/linux-desktop.yml)
 
 维护者把审查通过的正式快照部署到受控 HTTPS 软件源，再从独立渠道提供可信指纹和公钥。客户端将核对的公钥放入 `/etc/apt/keyrings/pipe-rpc.gpg`，赋予系统读取权限，并在 `/etc/apt/sources.list.d/pipe-rpc.sources` 中指定该公钥。以下域名是占位符。签名动作只生成快照，运行本工作流本身不会提供公网 APT 地址。
 

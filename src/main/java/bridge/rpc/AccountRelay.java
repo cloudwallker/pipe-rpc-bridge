@@ -114,6 +114,8 @@ public final class AccountRelay {
             error(exchange, 404, "unknown device or operation");
             return;
         }
+        // Forwarding permits cover upstream work; an upload still arriving has no upstream request.
+        var input = task == null ? null : TaskHttp.read(exchange, task);
         if (!account.slots.tryAcquire()) {
             error(exchange, 429, "account request limit reached");
             return;
@@ -125,7 +127,7 @@ public final class AccountRelay {
             }
             try {
                 if (task != null) {
-                    forwardTask(exchange, device, task);
+                    forwardTask(exchange, device, task, input);
                 } else {
                     forwardLegacy(exchange, device, id, legacy.group(2));
                 }
@@ -156,8 +158,7 @@ public final class AccountRelay {
         }
     }
 
-    private void forwardTask(HttpExchange exchange, Device device, TaskHttp.Route task) throws IOException {
-        var input = TaskHttp.read(exchange, task);
+    private void forwardTask(HttpExchange exchange, Device device, TaskHttp.Route task, TaskHttp.Input input) throws IOException {
         var action = task.action();
         String path = exchange.getRequestURI().getRawPath();
         if (action == TaskHttp.Action.EVENTS) path += "?after=" + input.after();
@@ -215,6 +216,13 @@ public final class AccountRelay {
         var safe = JSON.createObjectNode().put("device", id).put("session", session);
         if (state) {
             safe.put("isStreaming", data.get("isStreaming").booleanValue());
+            if (data.has("stateProbeUnavailable")) {
+                if (!data.get("stateProbeUnavailable").isBoolean()) {
+                    error(exchange, 502, "unexpected device state");
+                    return;
+                }
+                safe.set("stateProbeUnavailable", data.get("stateProbeUnavailable"));
+            }
         } else {
             safe.put("accepted", true);
         }

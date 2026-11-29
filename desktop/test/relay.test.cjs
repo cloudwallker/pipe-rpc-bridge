@@ -120,10 +120,14 @@ test('relay status codes reach the client and redirects never forward a bearer',
     reply(res, {}, status)
   })
   const client = new RelayClient()
-  await assert.rejects(client.connect(origin, token()), { status: 0 })
+  await assert.rejects(client.connect(origin, token()), { status: 0, deliveryUncertain: true })
   assert.equal(received, false)
   for (status of [401, 404, 409, 410, 429]) {
-    await assert.rejects(client.connect(origin, token()), { status })
+    await assert.rejects(client.connect(origin, token()), { status, deliveryUncertain: false })
+    assert.equal(client.account, null)
+  }
+  for (status of [408, 500, 502, 503, 504]) {
+    await assert.rejects(client.connect(origin, token()), { status, deliveryUncertain: true })
     assert.equal(client.account, null)
   }
 })

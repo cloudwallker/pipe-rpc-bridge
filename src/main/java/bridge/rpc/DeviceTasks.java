@@ -29,6 +29,7 @@ final class DeviceTasks implements AutoCloseable {
     private static final int CHUNK_SIZE = 256;
     private static final int OUTPUT_LIMIT = 8192;
     private static final Duration TASK_TIMEOUT = Duration.ofMinutes(2);
+    private static final Duration START_TIMEOUT = Duration.ofSeconds(12);
     private static final Duration CANCEL_TIMEOUT = Duration.ofSeconds(5);
     private static final Duration POLL = Duration.ofMillis(150);
 
@@ -227,16 +228,8 @@ final class DeviceTasks implements AutoCloseable {
             throws IOException, ExecutionException, TimeoutException, InterruptedException {
         if (Thread.interrupted()) throw new InterruptedException();
         if (task.cancelling) return Outcome.cancelled();
-        var ack = session.request(JSON.createObjectNode().put("type", "prompt").put("message", prompt))
-                .get(12, TimeUnit.SECONDS);
-        if (!ack.path("success").asBoolean()) return Outcome.failed("prompt_rejected");
-        if (!"started".equals(ack.at("/data/disposition").textValue())) {
-            return Outcome.unknown("unsupported_response");
-        }
-        synchronized (this) {
-            task.state = "running";
-            task.append("running", null);
-        }
+        var start = session.request(JSON.createObjectNode().put("type", "prompt").put("message", prompt));
+        long startDeadline = System.nanoTime() + START_TIMEOUT.toNanos();
         long deadline = task.deadline;
         boolean abortSent = false;
         boolean assistant = false;
@@ -250,8 +243,33 @@ final class DeviceTasks implements AutoCloseable {
                 abortSent = true;
                 deadline = Math.min(deadline, System.nanoTime() + CANCEL_TIMEOUT.toNanos());
             }
-            long remaining = deadline - System.nanoTime();
+            long waitUntil = start != null && !abortSent ? Math.min(deadline, startDeadline) : deadline;
+            long remaining = waitUntil - System.nanoTime();
             if (remaining <= 0) throw new TimeoutException();
+            // While starting, poll both the receipt and cancellation. Once abort is sent,
+            // Pi's settlement is authoritative even if the prompt receipt was lost.
+            if (start != null && (!abortSent || start.isDone())) {
+                JsonNode ack;
+                try {
+                    ack = start.get(Math.min(remaining, POLL.toNanos()), TimeUnit.NANOSECONDS);
+                } catch (TimeoutException pending) {
+                    continue;
+                } catch (ExecutionException disconnected) {
+                    if (!abortSent) throw disconnected;
+                    start = null;
+                    continue; // Consume any settlement already queued before EOF.
+                }
+                if (!ack.path("success").asBoolean()) return Outcome.failed("prompt_rejected");
+                if (!"started".equals(ack.at("/data/disposition").textValue())) {
+                    return Outcome.unknown("unsupported_response");
+                }
+                start = null;
+                synchronized (this) {
+                    task.state = "running";
+                    task.append("running", null);
+                }
+                continue;
+            }
             JsonNode event;
             try {
                 event = session.nextEvent(Duration.ofNanos(Math.min(remaining, POLL.toNanos())));

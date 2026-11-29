@@ -28,6 +28,20 @@ def worker(directory):
         reply(cmd, success=False, error="internal-only")
         return
 
+    if mode in ("late-start", "lost-start", "lost-start-settled"):
+        (directory / (mode + ".ready")).touch()
+        abort = json.loads(input())
+        assert abort["type"] == "abort"
+        (directory / (mode + ".received")).touch()
+        if mode == "late-start":
+            reply(cmd, success=True, data={"disposition": "started"})
+        reply(abort, success=True)
+        if mode == "lost-start":
+            time.sleep(12)
+        else:
+            send("agent_settled", aborted=True)
+        return
+
     reply(cmd, success=True, data={"disposition": "started"})
     send("agent_start")
     send("message_end", message={"role": "system", "content": "internal-only"})
@@ -82,11 +96,14 @@ def run(deadline_only=False):
     cp = f"{ROOT}/target/classes:{ROOT}/target/lib/*"
     with tempfile.TemporaryDirectory(prefix="pi-task-engine-") as folder:
         subprocess.run(["javac", "--release", "17", "-encoding", "UTF-8", "-cp", cp, "-d", folder,
-                        str(ROOT / "tests/TaskEngineChecks.java")], check=True)
+                        str(ROOT / "tests/TaskEngineChecks.java"), str(ROOT / "tests/ReceiveDeadlineChecks.java")], check=True)
         args = ["java", "-cp", folder + ":" + cp, "bridge.rpc.TaskEngineChecks", folder, str(Path(__file__).resolve())]
         if deadline_only:
             args.append("--deadline")
         subprocess.run(args, timeout=135 if deadline_only else 45, check=True)
+        if not deadline_only:
+            subprocess.run(["java", "-cp", folder + ":" + cp, "bridge.rpc.ReceiveDeadlineChecks"],
+                           timeout=25, check=True)
 
 
 if __name__ == "__main__":

@@ -64,6 +64,11 @@ public final class TaskEngineChecks {
         problem(404, () -> tasks.cancel(B, id));
         tasks.cancel(A, id);
         tasks.cancel(A, id);
+        if (mode.contains("start")) {
+            long sent = System.nanoTime();
+            until(() -> Files.isRegularFile(root.resolve(mode + ".received")));
+            check(System.nanoTime() - sent < Duration.ofSeconds(3).toNanos(), "abort waited for prompt receipt");
+        }
         until(() -> !tasks.busy());
         JsonNode result = tasks.result(A, id);
         check(end.equals(result.path("state").asText()), "unexpected cancellation outcome");
@@ -162,6 +167,11 @@ public final class TaskEngineChecks {
             cancellation(tasks, work, "lost-abort", "unknown");
             check(Files.readAllLines(work.resolve("aborts")).size() == 2, "duplicate abort delivery");
             System.out.println("PASS confirmed cancel and missing settlement: one abort each and next task admitted");
+
+            cancellation(tasks, work, "late-start", "cancelled");
+            cancellation(tasks, work, "lost-start-settled", "cancelled");
+            cancellation(tasks, work, "lost-start", "unknown");
+            System.out.println("PASS cancel during startup: abort before receipt, settled with late or missing receipt, bounded unknown");
 
             for (int i = 0; i < 32; i++) complete(tasks, A, freshId(), "retention");
             int before = Files.readAllLines(launches).size();

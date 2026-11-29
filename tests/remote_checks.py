@@ -30,6 +30,15 @@ def emit(record):
 for line in sys.stdin:
     record = json.loads(line)
     cmd = record["type"]
+    if cmd == "get_state" and Path("stop-state-process").exists():
+        sys.exit(0)
+    if cmd == "prompt":
+        print(json.dumps({"type": "response", "command": cmd, "id": record["id"], "success": True,
+                          "data": {"disposition": "started"}}), flush=True)
+        print(json.dumps({"type": "message_end", "message": {"role": "assistant", "stopReason": "stop",
+                          "content": [{"type": "text", "text": record["message"]}]}}), flush=True)
+        print(json.dumps({"type": "agent_settled", "aborted": False}), flush=True)
+        continue
     if cmd == "get_state" and Path("send-events").exists():
         Path("send-events").unlink()
         for index in range(160):
@@ -198,6 +207,18 @@ def run(tmp, real_pi):
             assert all(get_state(n)["isStreaming"] for n in ("laptop", "studio"))
             assert all(not (tmp / n / "cancellations").exists() for n in ("laptop","studio"))
         print("PASS session-scoped abort and concurrent duplicate suppression")
+        if not real_pi:
+            (tmp / "desk/stop-state-process").touch()
+            state = get_state("desk")
+            assert state["session"] == states["desk"]["session"] and state["stateProbeUnavailable"] is True
+            assert state["isStreaming"] is False
+            result = subprocess.run([sys.executable, str(ROOT / "scripts/pi-task.py"),
+                                     "--relay", f"http://127.0.0.1:{relay.port}", "--device", "desk", "run"],
+                                    input="sample text", capture_output=True, text=True, timeout=15,
+                                    env=dict(os.environ, PI_ACCOUNT_CREDENTIAL=a), check=True)
+            assert result.stdout.strip() == "sample text"
+            (tmp / "desk/stop-state-process").unlink()
+            print("PASS new CLI task after the state Pi exits: same epoch, degraded probe, independent Pi result")
         old_port = servers["desk"].port
         servers["desk"].close()
         call(f"{base}/desk/state", a, 502)

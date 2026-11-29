@@ -14,6 +14,7 @@ class RelayError extends Error {
   constructor(status, message) {
     super(message || byStatus[status] || '中继请求失败')
     this.status = status
+    this.deliveryUncertain = status === 0 || status === 408 || (status >= 500 && status < 600)
   }
 }
 function validateRef(ref) {

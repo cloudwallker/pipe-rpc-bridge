@@ -53,6 +53,12 @@ final class ControlHttp {
     }
 
     static Service listen(int port, HttpHandler handler) throws IOException {
+        // OpenJDK reads this socket-level receive deadline (seconds) on first server creation.
+        String key = "sun.net.httpserver.maxReqTime";
+        System.getProperties().putIfAbsent(key, "10");
+        if (Integer.parseInt(System.getProperty(key)) <= 0) {
+            throw new IllegalArgumentException("The HTTP request receive deadline must be positive");
+        }
         var server = HttpServer.create(new InetSocketAddress(InetAddress.getByName("127.0.0.1"), port), 64);
         var workers = new ThreadPoolExecutor(16, 16, 30, TimeUnit.SECONDS,
                 new ArrayBlockingQueue<>(64), new ThreadPoolExecutor.CallerRunsPolicy());

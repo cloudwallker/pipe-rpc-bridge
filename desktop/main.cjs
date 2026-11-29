@@ -12,6 +12,7 @@ const primary = smoke || app.requestSingleInstanceLock()
 let window
 let bookmarks
 let current
+let submitting
 let smokeTimer
 function sameTask(a, b) {
   return a && b && a.scope === b.scope && a.device === b.device && a.session === b.session && a.task === b.task
@@ -24,31 +25,47 @@ function requireCurrent(ref) {
 const operations = {
   async connect(origin, credential) {
     current = null
+    submitting = null
     const devices = await client.connect(origin, credential)
     const saved = bookmarks.get(client.account.scope)
     current = saved && devices.includes(saved.device) ? saved : null
     return { devices, saved: current }
   },
-  disconnect() { current = null; client.disconnect() },
+  disconnect() { current = null; submitting = null; client.disconnect() },
   prepare(device) { return client.prepare(device) },
   async submit(ref, prompt) {
     if (ref?.scope !== client.account?.scope || !client.account?.devices?.has(ref?.device)) throw new RelayError(404)
     validateRef(ref)
-    // Save before dispatch so an interrupted response can be looked up by the original identity.
-    const prior = current
-    bookmarks.set(ref, 0)
-    current = { ...ref, after: 0 }
-    try { return await client.submit(ref, prompt) } catch (error) {
-      if (error.status >= 400 && error.status < 500 && sameTask(current, ref)) {
-        current = prior
-        if (prior) bookmarks.set(prior, prior.after)
+    if (submitting) throw new RelayError(429)
+    // Preserve the new ID across a crash while the visible task continues polling.
+    const next = sameTask(current, ref) ? current : { ...ref, after: 0 }
+    bookmarks.set(next, next.after)
+    const { promise: settled, resolve } = Promise.withResolvers()
+    submitting = settled
+    try {
+      const data = await client.submit(ref, prompt)
+      if (submitting === settled) current = next
+      return data
+    } catch (error) {
+      if (submitting === settled) {
+        if (error.deliveryUncertain) current = next
+        else if (current) bookmarks.set(current, current.after)
         else bookmarks.remove(ref.scope)
       }
       throw error
+    } finally {
+      if (submitting === settled) submitting = null
+      resolve()
     }
   },
   events(ref, after) { requireCurrent(ref); return client.events(ref, after) },
-  checkpoint(ref, after) {
+  async checkpoint(ref, after) {
+    // During dispatch the single on-disk bookmark holds the new ID for recovery.
+    // A visible task can keep reading, but acknowledge its cursor only once it is durable.
+    while (submitting) {
+      requireCurrent(ref)
+      await submitting
+    }
     requireCurrent(ref)
     if (!Number.isSafeInteger(after) || after < current.after) throw new RelayError(400)
     if (after > current.after) {
@@ -69,6 +86,7 @@ function register() {
         return { ok: true, data: await operation(...args) }
       } catch (error) {
         return { ok: false, status: error instanceof RelayError ? error.status : -1,
+          deliveryUncertain: error instanceof RelayError && error.deliveryUncertain,
           message: error instanceof RelayError ? error.message : '本机未能保存或读取任务进度' }
       }
     })

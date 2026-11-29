@@ -1,6 +1,18 @@
 # 代码复查与验证记录 · 2026-11-29
 
-复查对象为 [main 的 cf24c8f](https://github.com/cloudwallker/pipe-rpc-bridge/tree/cf24c8f75151a7e70dc1ae393f6fb3681c01d112)。范围包括桌面 Renderer、主进程与书签，Java 中继与设备端，Linux 进程管理，两种架构的 DEB 和 APT 工作流。以下结论对应此版代码；完整协议、启动方法和发行流程见[技术手册](technical-reference.zh-CN.md)。
+原始复查对象为 [0.1.1 的源码 cf24c8f](https://github.com/cloudwallker/pipe-rpc-bridge/tree/cf24c8f75151a7e70dc1ae393f6fb3681c01d112)。下面先列 0.1.2 的修复和验证入口，再保留原版的故障表现与触发行号。完整协议、启动方法和发行流程见[技术手册](technical-reference.zh-CN.md)。
+
+## 0.1.2 修复与回归
+
+| 复查项 | 修复行为与回归入口 |
+| --- | --- |
+| 1、4、5 · 桌面回执、观察和书签 | 连接中断、408 或 5xx 后先用原 ID 查询，显式重提沿用同一 ID 和原文。等待第二份提交时原任务仍可轮询和取消。书签写入失败后保留已显示页，重试写盘成功才推进游标。打包窗口测试分别注入 504、429 和文件写入错误，检查请求 ID、按钮状态、已显示文本和磁盘游标。[窗口用例](../tests/desktop-ui.cjs) |
+| 2 · 状态 Pi 退出 | 独立端点保留原实例 ID，返回状态探针异常标记。CLI 通过原有的普通新建任务入口查状态、提交，再从独立任务进程拿到预期文本。[中继到设备的回归](../tests/remote_checks.py) |
+| 3 · 启动回执前取消 | RPC 写入保持 prompt、abort 的顺序，等待启动回执时也能发一次 abort；启动回执丢失时使用已收到的结算。如果始终收不到结算，会在取消期限内结束等待。[任务引擎用例](../tests/TaskEngineChecks.java) |
+| 6 · 入站请求接收 | 中继先接收、校验正文，再占用账号和设备的上游转发名额。服务设置有限的 HTTP 请求接收时间（默认 10 秒，实际关闭有计时器粒度）。单请求回归使用正常 POST、受控延迟读取，再发送正常 GET 并确认返回 200。[时限测试](../tests/ReceiveDeadlineChecks.java) · [转发名额管理](../src/main/java/bridge/rpc/AccountRelay.java) |
+| 后端 CI 触发 | 独立的工作流覆盖桥接源码、Python 客户端、服务启动器、夹具及验证脚本。Ubuntu runner 准备 systemd 用户总线、服务日志和 cgroup v2，运行 Linux 矩阵及单独的 120 秒超时用例。[后端工作流](../.github/workflows/linux-backend.yml) |
+| 两种架构的版本、摘要与正式推广 | 双架构安装及升级均验证同一归档摘要。正式签名在这四个作业成功后才读取密钥。相对上次固定摘要的已签索引，拒绝降级，拒绝任一架构同版本换包。空源需显式首次引导。[推广检查](../scripts/release/check-promotion.py) · [私有 HTTPS 回归](../tests/apt_promotion.py) |
+| 签名索引过期 | `Valid-Until` 写入签名正文。APT 回归验证客户端拒绝已过期索引；带固定摘要的历史基线可用于到期续签时的版本比较。[索引生成](../scripts/release/make-apt-repo.sh) · [发行测试](../scripts/release/test-apt.sh) |
 
 ## 一、优先处理的运行问题
 

@@ -39,3 +39,4 @@ EOF
   python3 "$scripts/check-apt.py" "$repo" "$lab/trusted.gpg" "$APT_SIGNING_FINGERPRINT" \
     "$name" "$version" "${args[@]}"
 done
+python3 "$scripts/../../tests/apt_promotion.py" "$lab"

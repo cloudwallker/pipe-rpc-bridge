@@ -1,0 +1,48 @@
+name: Linux backend
+
+on:
+  pull_request:
+    paths: ['src/**', 'tests/**', 'scripts/*.py', 'scripts/*.sh', '*.sh', '*.py', '.github/workflows/linux-backend.yml']
+  push:
+    branches: [main]
+    paths: ['src/**', 'tests/**', 'scripts/*.py', 'scripts/*.sh', '*.sh', '*.py', '.github/workflows/linux-backend.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Prepare Linux test services
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y default-jdk-headless dbus-user-session iproute2
+          sudo mkdir -p /var/log/journal
+          sudo systemd-tmpfiles --create --prefix /var/log/journal
+          sudo journalctl --flush
+          uid=$(id -u)
+          sudo loginctl enable-linger "$(id -un)"
+          sudo systemctl start "user@$uid.service"
+          export XDG_RUNTIME_DIR="/run/user/$uid"
+          export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
+          systemd-run --user --wait --collect --quiet -- /usr/bin/true
+          test -f /sys/fs/cgroup/cgroup.controllers
+          printf 'XDG_RUNTIME_DIR=%s\nDBUS_SESSION_BUS_ADDRESS=%s\n' \
+            "$XDG_RUNTIME_DIR" "$DBUS_SESSION_BUS_ADDRESS" >> "$GITHUB_ENV"
+      - name: Install the tested Pi runtime
+        run: npm install --prefix "$RUNNER_TEMP/pi" --no-audit --no-fund @earendil-works/pi-coding-agent@1.6.1
+      - name: Verify RPC, account isolation and process supervision
+        run: bash scripts/verify-all.sh "$RUNNER_TEMP/pi/node_modules/.bin/pi"
+      - name: Verify the full task deadline
+        run: python3 tests/task_engine_checks.py --deadline
