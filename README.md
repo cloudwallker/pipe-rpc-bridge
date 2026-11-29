@@ -2,7 +2,7 @@
 
 A Java bridge for Pi’s Linux stdio RPC. Through an account-scoped relay, users can send text tasks to their own computers, watch replies arrive and retrieve the final result. Each task gets a fresh Pi process. The bridge also supports concurrent RPC requests, tool outcome tracking and supervised process-tree cleanup.
 
-**Start on a new machine with `python3 scripts/doctor.py`** (Windows: `py -3 scripts/doctor.py`). It checks the command-line client, desktop protocol tests and Linux backend tests separately. Coding agents can use the repository's shared instructions. The Claude Code and Gemini CLI entry files import that same guide. [Agent guide](AGENTS.md)
+**New to this repository?** The shared guide traces one task from client to Pi, connects each topic to its source and tests, and describes the environments covered by published results. Give it to an agent with repository access. The Claude Code and Gemini CLI entry files import it. To check a new machine, run `python3 scripts/doctor.py` (Windows: `py -3 scripts/doctor.py`). [Project guide and learning materials (中文)](AGENTS.md)
 
 The Chinese field guide covers 17 workflows, from requirements, accessibility and database migrations to research, spreadsheet analysis and team handoffs. Each includes inputs, an example, an acceptance check and a fallback for limited tooling. [Read the handbook (PDF)](docs/coding-agent-skills.zh-CN.pdf) · [Copy the prompts (Markdown)](docs/coding-agent-prompts.zh-CN.md)
 

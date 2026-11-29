@@ -4,7 +4,7 @@
 
 [完整技术手册](docs/technical-reference.zh-CN.md) · [代码复查与本轮验证结果](docs/code-review-2026-11-29.zh-CN.md)
 
-**换电脑或编码 Agent 时，先从仓库根目录运行 `python3 scripts/doctor.py`**（Windows 可用 `py -3 scripts/doctor.py`）。它分别列出控制端、桌面协议测试和 Linux 后端测试的环境要求与下一条命令。把仓库根目录的 `AGENTS.md` 交给新 Agent 即可接手。Claude Code 和 Gemini CLI 的项目入口都引用这同一份说明。[操作指南](AGENTS.md) · [Claude Code 导入说明](https://code.claude.com/docs/en/memory) · [Gemini CLI 导入说明](https://geminicli.com/docs/cli/gemini-md/)
+**第一次看项目，或准备换一个 AI 接手时，从根目录的 `AGENTS.md` 开始。** 它沿一次任务串起控制端、中继和设备，逐项给出学习资料、源码、验证入口及实测范围。Claude Code 和 Gemini CLI 的项目入口都引用它。检查新电脑的环境可运行 `python3 scripts/doctor.py`（Windows 可用 `py -3 scripts/doctor.py`）。[项目导读与学习资料索引](AGENTS.md) · [Claude Code 导入说明](https://code.claude.com/docs/en/memory) · [Gemini CLI 导入说明](https://geminicli.com/docs/cli/gemini-md/)
 
 按交付物查阅 17 个工作场景，涵盖需求规格、界面可访问性、接口兼容、数据迁移、发布验收、资料调研、表格分析和团队交接。每页给出输入、操作步骤、示例、验收方法及工具受限时的做法。[跨平台 Agent 技能与提示词手册（PDF）](docs/coding-agent-skills.zh-CN.pdf) · [直接复制 20 段中文提示词](docs/coding-agent-prompts.zh-CN.md)
 

@@ -36,7 +36,7 @@ Windows、macOS、Linux 都可用 Python 控制已有中继。先从仓库根目
 | `--device DEVICE result SESSION TASK` | 同一任务的 JSON 快照，成功终态含完整 `text` | 读到当前状态后，在途任务也立即返回 |
 | `--device DEVICE watch SESSION TASK --after N` | 成功结束时输出最终文本，进度写到标准错误 | 观察到终态或到达观察时限时 |
 
-对 `devices`、`submit`、`result`，退出码 0 表示这次请求成功。判断任务是否成功要看 JSON 的 `state`。`queued` 和 `running` 还在执行，`failed`、`unknown` 和 `cancelled` 按各自的终态处理。HTTP 请求失败时读取标准错误。收到 404 时先核对账号与设备，收到 409 时核对设备实例，收到 410 表示该记录已被淘汰。
+对 `devices`、`submit`、`result`，退出码 0 表示这次请求成功。判断任务是否成功要看 JSON 的 `state`。`queued` 和 `running` 还在执行，`failed`、`unknown` 和 `cancelled` 按各自的终态处理。HTTP 请求失败时读取标准错误。收到 404 时先核对账号、设备和任务标识。读结果遇到 409 时检查设备是否已重启并生成新实例；提交遇到 409 还需核对是否用同一任务 ID 提交了不同原文，包括换行差异。410 表示当前实例已淘汰该记录。[设备路由](../src/main/java/bridge/rpc/DeviceEndpoint.java) · [任务去重](../src/main/java/bridge/rpc/DeviceTasks.java)
 
 这三个命令的机器输出使用 UTF-8。`submit` 原样保留输入中的 LF、CRLF 和单独的 CR，重试时可直接重用同一份 UTF-8 字节。已有的 `run` 和 `watch` 使用调用方的流编码；在 Windows 将它们的中文或表情输出重定向给另一程序时，可用 `py -3 -X utf8 scripts/pi-task.py ...`。
 

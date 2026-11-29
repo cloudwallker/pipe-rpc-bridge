@@ -1,6 +1,31 @@
-# 仓库操作指南
+# 项目导读与操作指南
 
-从仓库根目录开始。控制端使用 Python 标准库访问已有的账号中继，设备端由 Linux 上的 Java 服务启动 Pi。编译和测试只需按本次任务选择对应环境。
+本项目让用户给自己名下的 Linux 设备发文本任务、看进度、取结果。控制电脑运行 Python CLI 或 Electron，账号中继和设备服务用 Java，设备端启动上游基于 Node.js 的 Pi，通过 stdin/stdout 交换逐行 JSON。让能访问仓库的 AI 先读本页，再按问题打开一份资料、一处实现和一组测试。通过远程任务入口给 Pi 提问时，要在输入中附上相关摘录，该入口关闭了项目上下文和技能加载。除另有说明，命令从仓库根目录执行。[设备启动参数](src/main/java/bridge/rpc/DeviceEndpoint.java)
+
+## 跟一遍任务
+
+1. **选对象。** 客户端列出当前账号名下的设备，再读取所选设备这次启动的 `session`。客户端为新任务生成 `task` UUID。HTTP 的 `session` 指设备服务实例；Pi 进程内匹配一次请求与响应另用 RPC `id`。[Python 客户端](scripts/pi-task.py) · [桌面客户端](desktop/relay.cjs)
+2. **提交。** 中继从已认证账号查出设备绑定，向对应设备转发。设备按当前实例内的账号和任务 ID 查重。首次接收返回 HTTP 202，然后为这份任务单独启动 Pi；一台设备同时执行一份，不同设备可并行。同 ID、同原文重试取得已有快照，换原文会冲突。[中继](src/main/java/bridge/rpc/AccountRelay.java) · [任务引擎](src/main/java/bridge/rpc/DeviceTasks.java)
+3. **看过程、取结果。** 客户端用 `events?after=N` 读公开文本增量，记住返回的 `next`。较早事件被淘汰时会有 `lost=true`。设备根据助手结束消息和 Pi 的结算事件确定结果；客户端从 `result` 的成功快照读取完整 `text`。关闭观察窗口后任务仍可继续。[任务协议与状态码](docs/tasks.zh-CN.md)
+4. **换电脑接手。** 用同一中继、同一账号及原来的 `device / session / task` 查结果；有游标就从原处续读。桌面书签保存标识和游标；任务结果仅在设备 JVM 内存的保留窗口内可查。设备服务重启会产生新实例，旧答案无法靠书签恢复。[桌面恢复流程](desktop/bookmarks.cjs) · [交接命令](docs/tasks.zh-CN.md)
+
+## 按问题选资料、源码和验证
+
+| 要回答的问题 | 先读什么 | 去哪里核实 |
+| --- | --- | --- |
+| 为什么 stderr 要单独读？同一 Pi 的并发回复如何配对？ | [Linux 管道、文件描述符和 JSONL](docs/guide.zh-CN.md) | 对照 [PiRpcSession](src/main/java/bridge/rpc/PiRpcSession.java) 与 [同会话并发测试](tests/SessionChecks.java)。 |
+| 工具取消后是否已经写入？JVM 被杀后谁清理孙进程？ | [工具事件与收据](docs/tool-execution.zh-CN.md) | 工具实验走嵌入式会话。结束事件前断线，去工具端按 `toolCallId` 核对收据；远程文本入口关闭工具。对照 [工具跟踪](src/main/java/bridge/rpc/ToolExecution.java)、[systemd 监督入口](scripts/run-session.sh) 与 [进程树测试](tests/tree_checks.py)。 |
+| 两个账号可以用相同的任务 ID 吗？谁决定设备归属？ | [绑定与部署](docs/remote-control.zh-CN.md) · [任务接口](docs/tasks.zh-CN.md) | 对照 [设备入口](src/main/java/bridge/rpc/DeviceEndpoint.java)、[中继的任务应答校验](src/main/java/bridge/rpc/TaskHttp.java) 与 [双账号联测](tests/task_checks.py)。核对两边的片段、最终结果和对方读取被拒三件事。 |
+| 客户端断线、切账号或升级后应显示什么？ | [桌面端](docs/desktop.zh-CN.md) · [运行中升级](docs/desktop-upgrade.zh-CN.md) | 从 [桌面主进程](desktop/main.cjs) 看账号切换与书签，再看 [客户端协议单测](desktop/test/relay.test.cjs) 和 [真实 Pi 的断线联测](tests/desktop_pi.py)。 |
+| Electron 的 x64 / arm64 预编译件和系统依赖怎么查？ | [双架构与原生依赖](docs/electron-linux.zh-CN.md) 第 2–4 节 | 查 [打包配置及 DEB 依赖](desktop/package.json) 和 [双架构流水线](.github/workflows/linux-desktop.yml)。当前桌面应用未声明 `sharp` 或自定义原生 Node 插件；验收检查包内 Electron ELF、GTK 等系统库和安装后的窗口。手册用 `sharp` 演示将来新增插件时怎样验证它。 |
+| 谁签名？怎样证明安装和升级都用了受信的包？ | [APT 签名链](docs/electron-linux.zh-CN.md) 第 5 节 · [私有测试源升级记录](docs/desktop-upgrade.zh-CN.md) | 从 [生成索引和签名](scripts/release/make-apt-repo.sh) 追到 [APT 验收](scripts/release/test-apt.sh)。验证顺序是受信公钥 → 签名的 Release 元数据 → Packages 索引摘要 → DEB 摘要。 |
+| 只想学怎么给其他 AI 描述需求、复查或交接？ | [场景手册 PDF](docs/coding-agent-skills.zh-CN.pdf) · [可复制的提示词](docs/coding-agent-prompts.zh-CN.md) | 选一个场景，填入输入、可用环境和验收条件。项目实现、版本和能力边界以 [技术手册](docs/technical-reference.zh-CN.md) 和当前源码为准。 |
+
+## 怎样判断一个结论已经验证
+
+- **账号隔离。** 已在同一 Linux 主机运行两个真实 Pi 进程和离线测试模型，两个账号同时提交同一 UUID，各自读到本账号的片段与答案。另有独立网络命名空间测试。跨物理机、公网延迟和断电恢复仍需在相应设备上验收。[观察值和环境](docs/validation.zh-CN.md)
+- **分发和签名。** 两种架构均有原生 runner 的 DEB 新装、打开已安装窗口及在途任务升级记录，升级使用私有 HTTPS 测试源。正式密钥推广是单独的工作流操作，长期软件源地址和信任材料由部署方提供。[双架构实测](docs/desktop-upgrade.zh-CN.md) · [发行配置](docs/desktop.zh-CN.md)
+- **复述结果。** 引用历史验证时附上对应记录；报告本次验证时写出环境、用例和实际观察。例如用回环夹具通过客户端测试，可确认提交和重试逻辑；要证明模型真的只执行了一次，还得看双账号联测中的模型调用记录。[历史测试输出与复跑命令](docs/validation.zh-CN.md)
 
 ## 先检查当前环境
 

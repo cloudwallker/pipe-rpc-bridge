@@ -4,6 +4,7 @@ __pycache__/
 .env
 .env.*
 /bindings.json
+/answer.txt
 *.key
 *.jks
 *.p12

@@ -1,6 +1,6 @@
 # Electron 在 Linux 上的双架构分发与软件包签名
 
-同一份应用源码要交付给两种 CPU 的用户。本文从上游预编译件的选择开始，沿着实际产物讲到原生依赖检查、打包、签名和目标系统验收。主线使用 Debian/Ubuntu 与 electron-builder v26。
+同一份应用源码要交付给两种 CPU 的用户。本文从上游预编译件的选择开始，沿着实际产物讲到原生依赖检查、打包、签名和目标系统验收。主线使用 Debian/Ubuntu 与 electron-builder v26。本仓库的桌面包验证 Electron 运行时、系统共享库及安装后的窗口；下文以 `sharp` 说明未来引入原生插件时该多验哪一步。查当前依赖看[桌面打包配置](../desktop/package.json)，查双架构升级结果看[验收记录](desktop-upgrade.zh-CN.md)。
 
 ## 1. 一次发布会产生什么
 
