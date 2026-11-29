@@ -4,6 +4,10 @@
 
 ## 0.1.2 修复与回归
 
+本地完成 6/6 桌面协议单测、86 条 Linux 后端检查、两组双账号桌面网络客户端联测和 17 条 APT 检查。两份任务同时使用同一 UUID，账号各自得到匹配的进度和结果 42、274。为排除并行编译的干扰，桌面联测在单独的源码及 Java 输出目录运行。[逐项测试输出](test-output-0.1.2.txt)
+
+修复提交 [26801e7](https://github.com/cloudwallker/pipe-rpc-bridge/commit/26801e76931f5e92956a59fc6bc4853699c320c7) 的两个工作流均通过。Linux 后端作业记录 77 条 PASS，独立网络命名空间用例由 WSL 覆盖。私有测试模式的双架构构建、归档、新装与升级共 7 个作业成功。正式签名和跨物理网络联测仍需目标部署环境。[Linux 后端 CI](https://github.com/cloudwallker/pipe-rpc-bridge/actions/runs/46234529017) · [双架构 CI](https://github.com/cloudwallker/pipe-rpc-bridge/actions/runs/46234528998) · [包摘要及各架构升级结果](desktop-upgrade.zh-CN.md)
+
 | 复查项 | 修复行为与回归入口 |
 | --- | --- |
 | 1、4、5 · 桌面回执、观察和书签 | 连接中断、408 或 5xx 后先用原 ID 查询，显式重提沿用同一 ID 和原文。等待第二份提交时原任务仍可轮询和取消。书签写入失败后保留已显示页，重试写盘成功才推进游标。打包窗口测试分别注入 504、429 和文件写入错误，检查请求 ID、按钮状态、已显示文本和磁盘游标。[窗口用例](../tests/desktop-ui.cjs) |

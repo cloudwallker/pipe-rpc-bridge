@@ -1,0 +1,132 @@
+[protocol]
+PASS normal
+PASS event
+PASS busy-stderr
+PASS shutdown-output
+PASS timeout
+PASS early-exit
+PASS invalid-json
+PASS wrong-id
+PASS command-error
+PASS split-crlf
+PASS invalid-utf8
+PASS oversize
+PASS truncated
+PASS wrong-command
+PASS missing-success
+PASS invalid-success
+PASS missing-messages
+PASS invalid-streaming
+PASS term-resistant
+PASS late-exit
+PASS unknown-fixture
+PASS missing-executable
+PASS non-executable
+PASS real-pi
+
+[concurrency]
+PASS eight concurrent callers, one child, reverse responses and interleaved events
+PASS disconnect fails all four in-flight requests
+PASS bounded backlog reports slow event consumer
+PASS bounded admission and close while child does not read stdin
+PASS device abort at full capacity (32 pending): HTTP 503, retry 200, duplicate 409, one delivery
+PASS device abort after delivery without reply: HTTP 503, duplicate 409, one delivery
+PASS real-pi-single-session: 8 caller threads, 8 unique replies, one session id
+
+[tools]
+PASS complete-after client=REPORTED_SUCCESS invocations=1 receipt=1 cancel_observed=0
+PASS cancel-before client=REPORTED_ERROR invocations=1 receipt=0 cancel_observed=1
+PASS cancel-after client=REPORTED_ERROR invocations=1 receipt=1 cancel_observed=1
+PASS disconnect-before client=UNKNOWN invocations=1 receipt=1 cancel_observed=0
+PASS disconnect-after client=UNKNOWN invocations=1 receipt=1 cancel_observed=0
+PASS disconnect-terminal client=REPORTED_SUCCESS invocations=1 receipt=1 cancel_observed=0
+PASS cancel-disconnect-before client=UNKNOWN invocations=1 receipt=0 cancel_observed=1
+PASS cancel-disconnect-after client=UNKNOWN invocations=1 receipt=1 cancel_observed=1
+PASS remote-cancel-before client=REPORTED_ERROR invocations=1 receipt=0 cancel_observed=1
+
+[remote-fixture]
+PASS remote account inventory and independent credential roles
+PASS cross-account, wrong-device and stale-session denial
+PASS standalone device drained 160 events and answered subsequent state in the same session
+PASS device and account concurrency limits, other account responsive, capacity restored
+PASS session-scoped abort and concurrent duplicate suppression
+PASS new CLI task after the state Pi exits: same epoch, degraded probe, independent Pi result
+PASS offline isolation, reconnect fencing and stale abort rejection
+
+[remote-pi]
+PASS remote account inventory and independent credential roles
+PASS cross-account, wrong-device and stale-session denial
+PASS session-scoped abort and concurrent duplicate suppression
+PASS offline isolation, reconnect fencing and stale abort rejection
+
+[task-engine]
+PASS one device and epoch: owner-scoped IDs, snapshots and duplicate submissions
+PASS model error, rejected prompt and EOF before settlement without internal details
+PASS bounded delta and result, explicit cursor gap and ordered 16-entry pages
+PASS confirmed cancel and missing settlement: one abort each and next task admitted
+PASS cancel during startup: abort before receipt, settled with late or missing receipt, bounded unknown
+PASS evicted results return 410 for their owner, never replay, other owner sees 404
+PASS unavailable task executable yields a bounded public failure
+PASS default HTTP receive deadline closes the exchange; next request succeeds
+
+[remote-tasks]
+PASS two live Pi processes: simultaneous submissions with the same task ID expose separate progress before release
+PASS cross-account submit, event read, result read and cancel denied in both directions
+PASS both exact final answers and complete resumed event streams match their input; private model blocks excluded
+PASS same-ID retries invoke the model once, conflicting payloads rejected, invalid submissions never dispatched
+PASS CLI idempotent run and cursor-based watch: correct task handle, progress on stderr, exact answer on stdout
+PASS task-scoped cancellation stops one Pi while its peer continues and returns its own exact answer
+PASS reassigned device retains task ownership; neither the former owner's route nor a forged principal exposes its history
+PASS restarted device fences old task requests; peer result survives and old tasks are never replayed
+
+[isolated-tasks]
+PASS device networks: two separate Linux network namespaces and a third relay namespace
+PASS two live Pi processes: simultaneous submissions with the same task ID expose separate progress before release
+PASS cross-account submit, event read, result read and cancel denied in both directions
+PASS both exact final answers and complete resumed event streams match their input; private model blocks excluded
+PASS same-ID retries invoke the model once, conflicting payloads rejected, invalid submissions never dispatched
+PASS CLI idempotent run and cursor-based watch: correct task handle, progress on stderr, exact answer on stdout
+PASS task-scoped cancellation stops one Pi while its peer continues and returns its own exact answer
+PASS reassigned device retains task ownership; neither the former owner's route nor a forged principal exposes its history
+PASS restarted device fences old task requests; peer result survives and old tasks are never replayed
+
+[tls]
+PASS untrusted certificate and wrong hostname rejected before HTTP
+PASS trusted HTTPS proxy to Pi, device-only credential and session-bound abort
+PASS HTTPS task: bound owner, submitted prompt, live progress, resumed cursor and exact Pi result
+PASS HTTPS relay rejects mismatched owner and task responses, then returns the original result
+
+[process-tree]
+PASS normal: JVM, RPC child and detached leaf gone; peer session completed
+PASS SIGTERM: JVM, RPC child and detached leaf gone; peer session completed
+PASS SIGKILL: JVM, RPC child and detached leaf gone; peer session completed
+
+[supervised-devices]
+PASS supervised devices: target JVM and Pi reclaimed; peer answered in its original session
+PASS device credentials: rejected by peer, absent from Pi child environment and service command lines
+
+[task-deadline]
+PASS 120-second task deadline: unknown outcome, timed out child reaped
+
+[desktop-two-accounts]
+PASS desktop relay clients: same UUID, concurrent Pi streams, resume, exact results 42 and 274
+PASS desktop cancellation: first Pi cancelled, peer stream and final result intact
+
+[private-apt]
+PASS archive-fixture:amd64 candidate=1.0.0 download SHA256=eeb3eabd1fcbc0c248ec2712c402180b141b1457ccc5651538f98b63ed317964
+PASS archive-fixture:arm64 candidate=1.0.0 download SHA256=869cc84414e84ab9148cabc7c054ead1f68201f2bb535dd94c2e22ee95ef57ca
+PASS archive-fixture:amd64 candidate=1.1.0 download SHA256=a4a32d7d46e1eb356a75d18e7c56b5892be5bd8c0f0edf1286743a926e3d4db6
+PASS archive-fixture:arm64 candidate=1.1.0 download SHA256=c15250a0de3d5392eb51e4785c0b56fefb995d491a37c47e6a4cb350d66b42c2
+PASS amd64 simulated upgrade 1.0.0 -> 1.1.0
+PASS arm64 simulated upgrade 1.0.0 -> 1.1.0
+PASS apt-get rejected input: BADSIG (exit 100)
+PASS apt-get rejected input: Hash Sum mismatch (exit 100)
+PASS initial publication: no stable Release exists at the configured HTTPS origin
+PASS apt-get rejected input: is expired (exit 100)
+PASS stable publication: 1.0.0 -> 1.1.0, both architectures checked
+PASS rejected: INITIAL requires an empty stable repository
+PASS rejected: does not match the protected checkpoint
+PASS rejected: Candidate version must not decrease
+PASS stable publication: 1.1.0 -> 1.1.0, both architectures checked
+PASS rejected: Same version has different package bytes for amd64
+PASS rejected: Same version has different package bytes for arm64

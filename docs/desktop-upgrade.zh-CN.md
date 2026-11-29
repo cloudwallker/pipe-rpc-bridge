@@ -4,6 +4,20 @@
 
 当前流水线从已验收的 [0.1.1 源码](https://github.com/cloudwallker/pipe-rpc-bridge/tree/c448dbe498b8548c9459a968f3c7df058f8510b0)构建基线，使用临时签名密钥生成 0.1.1 和 0.1.2 两份快照。在两个原生架构上分别验收新装和在途升级。正式签名前将待签归档与这些作业使用的 SHA-256 对齐。改动原因及桌面故障回归见[复查和修复记录](code-review-2026-11-29.zh-CN.md)。
 
+[签名归档作业](https://github.com/cloudwallker/pipe-rpc-bridge/actions/runs/46234528998/job/141258364432)使用独立 APT 状态从索引下载了两个 0.1.2 包。下表给出本次私有测试工件的校验值。
+
+| 文件 | SHA-256 |
+| --- | --- |
+| `pipe-rpc-desktop_0.1.2_amd64.deb` | `a631f7a5cbc72316e16a80172a4a68d190d61f8109002ae19ddfcdb8a18e99d1` |
+| `pipe-rpc-desktop_0.1.2_arm64.deb` | `b73358be7f00fc866a1e791c0a8bacf27eb93d93ad78f616134f26edea3307e7` |
+
+**0.1.2 验收结果。** 两种架构均从签名源完成安装、真实窗口回归、在两份 Pi 任务运行期间升级，以及卸载。新装窗口检查包括 504 回执后的原 ID 查证和重提、第二次提交返回 429 时原任务继续观察、书签恢复后终态文本只显示一次。升级时 A 的新窗口续读并拿到 42，B 的原进程拿到 274。私有测试模式共运行 7 个作业，均成功；正式推广作业按条件跳过。
+
+| 原生架构 | 新装与窗口回归 | 从 0.1.1 到 0.1.2 的在途升级 |
+| --- | --- | --- |
+| amd64 | [安装作业](https://github.com/cloudwallker/pipe-rpc-bridge/actions/runs/46234528998/job/141258551943) | [升级作业](https://github.com/cloudwallker/pipe-rpc-bridge/actions/runs/46234528998/job/141258551908) |
+| arm64 | [安装作业](https://github.com/cloudwallker/pipe-rpc-bridge/actions/runs/46234528998/job/141258551964) | [升级作业](https://github.com/cloudwallker/pipe-rpc-bridge/actions/runs/46234528998/job/141258551890) |
+
 ## 0.1.0 至 0.1.1 历史验收
 
 要验证的是用户看得到的结果。账号 A 在旧版桌面已经看到第一段进度，退出并升级后，用原账号重新连接，能否从上次的位置看完同一份任务？同时，账号 B 的旧窗口能否继续工作？本次以桌面包 0.1.0 和 0.1.1、两套独立账号和设备为例。
