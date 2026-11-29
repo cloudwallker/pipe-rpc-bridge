@@ -61,7 +61,10 @@ Signed-By: /etc/apt/keyrings/pipe-rpc.gpg
 | Ubuntu 24.04.3 WSL2，Java 中继、两个设备 JVM、两个 Pi 1.6.1，`tests/desktop_pi.py` | 桌面端使用的两个 RelayClient 同时以相同任务 UUID 提交不同文本，均在任务完成前读到本账号标记。断开再连接后，从各自游标续读，完整文本和最终结果分别匹配 42、274。第二轮取消第一份任务，另一份仍返回 274。模型是本地算术夹具。两轮均通过。 |
 | Ubuntu 24.04.3 WSL2、APT 2.8.4，`scripts/release/test-apt.sh` | 8 项通过。两个版本、两种架构标记共四份纯文本 DEB 均能从签名源下载。APT 为两种架构正确规划 1.0.0 到 1.1.0 的模拟升级。改动签名元数据报 BADSIG，改动等长包内容报 Hash Sum mismatch，退出码均为 100。 |
 | GitHub 原生 Ubuntu 24.04 x64 和 arm64，[首次双架构验收](https://github.com/cloudwallker/pipe-rpc-bridge/actions/runs/46228501157) | 两个构建、一个签名汇总、两个安装作业均成功。各自从签名源安装 DEB，核对 ELF，启动已安装的窗口，最后卸载。 |
+| GitHub 原生 Ubuntu 24.04 x64 和 arm64，提交 `c8d293a`，[最终成品验收](https://github.com/cloudwallker/pipe-rpc-bridge/actions/runs/46229022443) | 两个原生构建、签名汇总、两个安装作业全部通过。两个平台分别从签名 APT 源安装修正依赖后的 DEB，检查 ELF 并启动窗口。每个平台再以两个独立用户目录启动已安装的程序，确认从 `app.asar` 加载，接入测试中继，同时提交不同任务，核对进度、结果与切号时的迟到应答，最后成功卸载。 |
 
 从 ELF 和最小系统环境进一步核对，桌面包需要 `libgbm.so.1` 与 `libasound.so.2`。DEB 已显式声明 `libgbm1` 与 `libasound2t64 | libasound2`。终端版服务器和完整桌面的预装库不同，应以实际包的 Depends 和目标发行版为准。安装验收还会通过两个安装后的真实窗口执行账号隔离和切号检查。
+
+在本地以含这两项运行库声明的 Electron 0.1.0 成品重复签名和下载，两个架构的包都通过 APT 验证。改动签名正文和等长改动包文件分别得到 `BADSIG`、`Hash Sum mismatch`，退出码均为 100。从最终 amd64 DEB 解包后，普通用户在 WSLg 中用两个真实窗口连接模拟中继，执行进度、结果和切号测试均通过；两个实例都从 `app.asar` 加载。对本地交叉构建的 arm64 文件使用 `readelf` 核对了 AArch64 架构。
 
 两个物理网络之间的连接、设备休眠恢复、真实模型供应商联网以及正式软件源交付需在目标部署环境验收。既有 Java/Pi 的 83 项历史记录另见[后端验证](validation.zh-CN.md)。
