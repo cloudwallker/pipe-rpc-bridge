@@ -4,6 +4,8 @@ A Java bridge for Pi’s Linux stdio RPC. Through an account-scoped relay, users
 
 **Start on a new machine with `python3 scripts/doctor.py`** (Windows: `py -3 scripts/doctor.py`). It checks the command-line client, desktop protocol tests and Linux backend tests separately. Coding agents can use the repository's shared instructions. The Claude Code and Gemini CLI entry files import that same guide. [Agent guide](AGENTS.md)
 
+For small changes, debugging, code review and handoffs between coding agents, the handbook includes nine prompts you can adapt. [Coding agent skills and prompts (PDF, 中文)](docs/coding-agent-skills.zh-CN.pdf)
+
 With a provisioned relay account, use `python3 scripts/pi-task.py devices` to list your computers. The `submit` command returns a JSON task handle. Another client on the same account can use `result` to read its state or `watch` to follow its progress. [Task handoff example (中文)](docs/tasks.zh-CN.md#跨环境交接一份任务)
 
 The Electron desktop client connects to this relay with a provisioned account credential. The Linux workflow builds AMD64 and ARM64 Debian packages and signs an APT snapshot. [Desktop setup and distribution](docs/desktop.md)
