@@ -1,0 +1,91 @@
+"""Check the offline context exporter and the bytes received by the task client."""
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import tempfile
+import unittest
+from uuid import uuid4
+
+from test_task_cli import relay
+
+
+ROOT = Path(__file__).resolve().parents[1]
+EXPORTER = ROOT / "scripts" / "project-context.py"
+TOPICS = {
+    "overview": "中继", "setup": "build.sh", "tasks": "result", "isolation": "429",
+    "pipes": "stderr", "tools": "toolCallId", "cleanup": "systemd", "desktop": "书签",
+    "packaging": "arm64", "signing": "InRelease", "diagnosis": "401", "verify": "verify-all.sh",
+}
+
+
+class ProjectContextTests(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.directory = directory.name
+        self.env = dict(os.environ, PATH=self.directory, PYTHONIOENCODING="ascii")
+        self.env.pop("PI_ACCOUNT_CREDENTIAL", None)
+
+    def export(self, *args):
+        return subprocess.run([sys.executable, str(EXPORTER), *args], cwd=self.directory, env=self.env,
+                              stdin=subprocess.DEVNULL, capture_output=True, timeout=10)
+
+    def test_catalog_and_excerpts_work_outside_checkout_without_git_or_credentials(self):
+        listing = self.export("--list")
+        self.assertEqual(listing.returncode, 0, listing.stderr)
+        for topic, subject in TOPICS.items():
+            with self.subTest(topic=topic):
+                self.assertRegex(listing.stdout.decode("utf-8"), rf"\b{topic}\b")
+                result = self.export(topic)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                text = result.stdout.decode("utf-8")
+                self.assertIn(subject, text)
+                self.assertLessEqual(len(text.encode("utf-16-le")) // 2, 2048)
+                self.assertNotIn(self.directory, text)
+                source = re.search(r"^来源：\s*(docs/[\w./-]+\.md)$", text, re.MULTILINE)
+                self.assertIsNotNone(source, "expected a repository-relative source reference")
+                source_lines = (ROOT / source[1]).read_text(encoding="utf-8").splitlines()
+                self.assertTrue(any(len(line) >= 32 and not line.startswith("#") and line[:32] in text
+                                    for line in source_lines), "expected material from the referenced source")
+
+    def test_exact_utf16_budget_includes_question_and_line_endings(self):
+        prefix = "问题"
+        base = self.export("pipes", "--question", prefix)
+        self.assertEqual(base.returncode, 0, base.stderr)
+        room = 2048 - len(base.stdout.decode("utf-8").encode("utf-16-le")) // 2
+        self.assertGreater(room, 2)
+        question = prefix + "🧪" * (room // 2) + "字" * (room % 2)
+        limit = self.export("pipes", "--question", question)
+        self.assertEqual(limit.returncode, 0, limit.stderr)
+        text = limit.stdout.decode("utf-8")
+        self.assertEqual(len(text.encode("utf-16-le")) // 2, 2048)
+        self.assertIn(question, text)
+        for args in (("pipes", "--question", question + "界"), ("missing-topic",)):
+            with self.subTest(case=args[0]):
+                invalid = self.export(*args)
+                self.assertNotEqual(invalid.returncode, 0)
+                self.assertEqual(invalid.stdout, b"")
+
+    def test_same_export_can_be_sent_unchanged_through_submit(self):
+        args = ("tasks", "--question", "两个账号使用同一个任务 UUID 时，怎样核对结果？ 🌏")
+        export = self.export(*args)
+        self.assertEqual(export.returncode, 0, export.stderr)
+        self.assertEqual(self.export(*args).stdout, export.stdout)
+        prompt = export.stdout.decode("utf-8")
+        self.assertIn(args[-1], prompt)
+
+        session, task = str(uuid4()), str(uuid4())
+        ref = {"device": "desk", "session": session, "task": task, "state": "queued"}
+        with relay(lambda *unused: (202, ref)) as (cli, calls):
+            result = cli("--device", "desk", "submit", "--session", session, "--task", task, prompt=prompt)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(json.loads(result.stdout), ref)
+            path = f"/v1/devices/desk/sessions/{session}/tasks/{task}"
+            self.assertEqual(calls, [("PUT", path, {"prompt": prompt})])
+
+
+if __name__ == "__main__":
+    unittest.main()

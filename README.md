@@ -4,6 +4,8 @@ A Java bridge for Pi’s Linux stdio RPC. Through an account-scoped relay, users
 
 **New to this repository?** The shared guide traces one task from client to Pi, connects each topic to its source and tests, and describes the environments covered by published results. Give it to an agent with repository access. The Claude Code and Gemini CLI entry files import it. To check a new machine, run `python3 scripts/doctor.py` (Windows: `py -3 scripts/doctor.py`). [Project guide and learning materials (中文)](AGENTS.md)
 
+For an AI that only accepts text, run `python3 scripts/project-context.py --list` and pick a handbook topic. For example, `python3 scripts/project-context.py signing --question "How does APT verify a DEB?"` prints the Chinese source excerpt and your question for pasting into a chat or the desktop client. [Offline export and task submission](docs/tasks.zh-CN.md#跨环境交接一份任务)
+
 The Chinese field guide covers 17 workflows, from requirements, accessibility and database migrations to research, spreadsheet analysis and team handoffs. Each includes inputs, an example, an acceptance check and a fallback for limited tooling. [Read the handbook (PDF)](docs/coding-agent-skills.zh-CN.pdf) · [Copy the prompts (Markdown)](docs/coding-agent-prompts.zh-CN.md)
 
 With a provisioned relay account, use `python3 scripts/pi-task.py devices` to list your computers. The `submit` command returns a JSON task handle. Another client on the same account can use `result` to read its state or `watch` to follow its progress. [Task handoff example (中文)](docs/tasks.zh-CN.md#跨环境交接一份任务)

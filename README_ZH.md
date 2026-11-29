@@ -6,6 +6,8 @@
 
 **第一次看项目，或准备换一个 AI 接手时，从根目录的 `AGENTS.md` 开始。** 它沿一次任务串起控制端、中继和设备，逐项给出学习资料、源码、验证入口及实测范围。Claude Code 和 Gemini CLI 的项目入口都引用它。检查新电脑的环境可运行 `python3 scripts/doctor.py`（Windows 可用 `py -3 scripts/doctor.py`）。[项目导读与学习资料索引](AGENTS.md) · [Claude Code 导入说明](https://code.claude.com/docs/en/memory) · [Gemini CLI 导入说明](https://geminicli.com/docs/cli/gemini-md/)
 
+**AI 只能收文字时**，可用 `python3 scripts/project-context.py --list` 选主题。例如 `python3 scripts/project-context.py signing --question "APT 怎么确认下载的 DEB 来自受信发布者？"` 会输出手册原文、出处和你的问题，整段可直接粘贴到对话框或设备任务框。[使用示例](AGENTS.md#给只能接收文本的-ai-提问)
+
 按交付物查阅 17 个工作场景，涵盖需求规格、界面可访问性、接口兼容、数据迁移、发布验收、资料调研、表格分析和团队交接。每页给出输入、操作步骤、示例、验收方法及工具受限时的做法。[跨平台 Agent 技能与提示词手册（PDF）](docs/coding-agent-skills.zh-CN.pdf) · [直接复制 20 段中文提示词](docs/coding-agent-prompts.zh-CN.md)
 
 已有账号和中继时，运行 `python3 scripts/pi-task.py devices` 查看名下设备。用 `submit` 提交后保存任务标识，换到另一台电脑后用 `result` 取一次当前结果，或用 `watch` 继续观察。[跨环境交接示例](docs/tasks.zh-CN.md#跨环境交接一份任务)

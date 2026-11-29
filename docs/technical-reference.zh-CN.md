@@ -93,11 +93,17 @@ python3 scripts/pi-task.py --device desk cancel "$session" "$task"
 
 ## 5. Linux 管道、取消和整树退出
 
+### 管道读写与事件队列
+
 Java 的 `ProcessBuilder` 启动 Pi，并要求三条独立管道。一个线程将命令编码为 UTF-8、按 LF 分帧写入 stdin；第二个线程从 stdout 解析响应和异步事件；第三个线程持续排空 stderr。子进程的 stderr 若写满，即使 stdout 的协议正确，子进程也可能阻塞。合并 stderr 和 stdout 又会让诊断文字被当成 RPC 帧。每帧最多 256 Ki 个 Java 字符。格式错误、截断帧或异常响应 ID 会使会话失败，并通知等待中的调用方。[PiRpcSession](../src/main/java/bridge/rpc/PiRpcSession.java) · [上游 RPC](https://github.com/earendil-works/pi/blob/v1.6.1/packages/coding-agent/docs/rpc.md)
 
 要区分两个缓冲区。Java 与单个 Pi 之间的原始事件队列满 128 条后，会话显式失败。设备给远程观察者保留的公开事件窗口滚动淘汰旧项，由 `lost` 指出缺口；设备仍可能成功完成任务。关闭客户端只停止观察。任务执行时限为 120 秒，通常最多等 12 秒取得 prompt 启动确认。等确认期间收到取消，设备会及时派发一次 abort。即使启动确认丢失，Pi 已发出的取消结算仍能确认终态；未取得结算时，abort 后最多再等 5 秒，且受剩余任务时间约束。[会话并发测试](../tests/SessionChecks.java) · [任务生命周期回归](../tests/TaskEngineChecks.java)
 
+### 工具取消与断线
+
 嵌入带工具的 Pi 时，宿主消费事件，按 `toolCallId` 关联启动和结束。测试工具写入一份本地收据。写前取消可得到 0 份，写后取消仍有 1 份。只看到启动就断线，应标记 `UNKNOWN`；已经收到结束事件，则保留工具报告的结果。处理这种情况需核对业务收据或自己的幂等记录，不能仅根据“连接已断”重新执行有副作用的操作。[九种工具时序及观察](tool-execution.zh-CN.md)
+
+### JVM 退出与进程树回收
 
 直接关闭 Java 会话时，代码终止并等待直接子进程。要在 JVM 自身收到 SIGKILL 后仍清理孙进程，使用仓库的监督启动器。它为每次服务建立独立 systemd 用户单元，设 `ExitType=main`、`KillMode=control-group`、`TimeoutStopSec=2s`、`SendSIGKILL=yes`。JVM 无法执行关闭钩子时，由服务管理器清理该 cgroup 内的其余进程。用启动时打印的单元名检查日志和状态；测试会同时核对进程身份和另一服务的存活。[启动器](../scripts/run-session.sh) · [树回收用例](../tests/tree_checks.py) · [systemd.kill](https://www.freedesktop.org/software/systemd/man/latest/systemd.kill.html)
 

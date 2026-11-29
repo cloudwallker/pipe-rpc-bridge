@@ -2,6 +2,17 @@
 
 本项目让用户给自己名下的 Linux 设备发文本任务、看进度、取结果。控制电脑运行 Python CLI 或 Electron，账号中继和设备服务用 Java，设备端启动上游基于 Node.js 的 Pi，通过 stdin/stdout 交换逐行 JSON。让能访问仓库的 AI 先读本页，再按问题打开一份资料、一处实现和一组测试。通过远程任务入口给 Pi 提问时，要在输入中附上相关摘录，该入口关闭了项目上下文和技能加载。除另有说明，命令从仓库根目录执行。[设备启动参数](src/main/java/bridge/rpc/DeviceEndpoint.java)
 
+## 给只能接收文本的 AI 提问
+
+在有仓库副本的电脑上，用 Python 3.7+ 从技术手册导出一个主题。以下示例会在本机显示原文章节、出处和问题。将整段输出粘贴给 AI，或放进 Electron 桌面端的任务框。Windows 可把 `python3` 换成 `py -3` 或 `python`。
+
+```sh
+python3 scripts/project-context.py --list
+python3 scripts/project-context.py packaging --question "在 arm64 上窗口能打开，能证明新加的原生插件可用吗？还要测什么？"
+```
+
+查任务断线用 `tasks`，查账号隔离用 `isolation`，查 APT 验签用 `signing`。省略 `--question` 可只导出资料。导出在本地完成，读取随仓库分发的公开手册。输出使用 UTF-8，按 Pi 的 2048 个 UTF-16 代码单元上限计入问题和末尾换行；超出时会报告多出多少。自动化提交时，把生成的字节直接传给 `submit`。[跨平台提交示例](docs/tasks.zh-CN.md#跨环境交接一份任务)
+
 ## 跟一遍任务
 
 1. **选对象。** 客户端列出当前账号名下的设备，再读取所选设备这次启动的 `session`。客户端为新任务生成 `task` UUID。HTTP 的 `session` 指设备服务实例；Pi 进程内匹配一次请求与响应另用 RPC `id`。[Python 客户端](scripts/pi-task.py) · [桌面客户端](desktop/relay.cjs)

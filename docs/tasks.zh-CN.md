@@ -40,7 +40,7 @@ Windows、macOS、Linux 都可用 Python 控制已有中继。先从仓库根目
 
 这三个命令的机器输出使用 UTF-8。`submit` 原样保留输入中的 LF、CRLF 和单独的 CR，重试时可直接重用同一份 UTF-8 字节。已有的 `run` 和 `watch` 使用调用方的流编码；在 Windows 将它们的中文或表情输出重定向给另一程序时，可用 `py -3 -X utf8 scripts/pi-task.py ...`。
 
-下面这段 Python 可从 Windows、macOS 或 Linux 的仓库根目录运行。将 `desk` 换成账号列表里选定的设备名。用 UTF-8 字节传递中文可保留原文与换行。示例只在用户选定设备后提交一份任务。
+下面这段 Python 可从 Windows、macOS 或 Linux 的仓库根目录运行。示例把技术手册里的 APT 签名章节和一个问题交给设备 Pi。将 `desk` 换成账号列表里选定的设备名。两个子进程之间直接传 UTF-8 字节，中文和末尾换行均能保留。只想预览资料时，可单独运行 `python3 scripts/project-context.py signing`。[可选主题与复制方法](../AGENTS.md#给只能接收文本的-ai-提问)
 
 ```python
 import json
@@ -53,9 +53,13 @@ device = "desk"
 if device not in devices:
     raise SystemExit("所选设备不在此账号的列表中")
 
+prompt = subprocess.check_output([
+    sys.executable, "scripts/project-context.py", "signing",
+    "--question", "请按顺序解释客户端从公钥到 DEB 验证了哪些内容。",
+])
 handle = json.loads(subprocess.check_output(
     [*cli, "--device", device, "submit"],
-    input="请用一句话概括本周安排。".encode("utf-8"),
+    input=prompt,
 ))
 print(json.dumps({key: handle[key] for key in ("device", "session", "task")}))
 ```
