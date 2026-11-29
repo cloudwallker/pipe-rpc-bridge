@@ -2,6 +2,17 @@
 
 要验证的是用户看得到的结果。账号 A 在旧版桌面已经看到第一段进度，退出并升级后，用原账号重新连接，能否从上次的位置看完同一份任务？同时，账号 B 的旧窗口能否继续工作？本次以桌面包 0.1.0 和 0.1.1、两套独立账号和设备为例。
 
+## 实际结果
+
+2026 年 11 月 29 日，提交 `c448dbe` 的 7 个作业全部通过。两个原生 Ubuntu 24.04 runner 分别构建、验签和安装。各自测试时，A 关闭旧版，APT 实际把安装包从 0.1.0 升到 0.1.1，随后 A 以新版进程重新连接；B 始终使用原进程。最后均成功卸载。[完整运行记录](https://github.com/cloudwallker/pipe-rpc-bridge/actions/runs/46230816246)
+
+| 架构 | A 恢复后 | B 持续运行 | 派发次数 |
+| --- | --- | --- | --- |
+| [amd64 作业](https://github.com/cloudwallker/pipe-rpc-bridge/actions/runs/46230816246/job/141246959808) | 设备、实例、任务 ID 和原游标匹配，续读得到 42 | 原进程取得完整进度和 274 | 两个设备各 1 次 |
+| [arm64 作业](https://github.com/cloudwallker/pipe-rpc-bridge/actions/runs/46230816246/job/141246959819) | 设备、实例、任务 ID 和原游标匹配，续读得到 42 | 原进程取得完整进度和 274 | 两个设备各 1 次 |
+
+签名作业也从私有 HTTPS 测试源下载了 0.1.1 两个成品，并比较索引与内容。错误 CA、错误主机名和错误 APT 签名公钥三项分别报证书颁发者未知、名称不匹配和 `NO_PUBKEY`，APT 各以 100 退出。测试源使用本次运行的临时密钥。这里的“两个设备”是同一 runner 上隔离运行的两个设备进程，实际跨物理网络的行为需要另行验收。[签名与 HTTPS 日志](https://github.com/cloudwallker/pipe-rpc-bridge/actions/runs/46230816246/job/141246773564)
+
 ## 测试源和运行环境
 
 0.1.0 从已经验收过的提交 `c8d293a5d4eb25e3630fb670cd185388e26a0a40` 原生构建。0.1.1 读取当前应用及锁文件的版本。两个版本的 DEB 分别进入各自的 APT 快照，两份 `InRelease` 由本次运行的同一把临时仓库密钥签署。每台升级测试机只连接自己的回环 HTTPS 地址。在该地址依次提供旧索引、新索引，APT 配置和受信公钥在升级前后保持一致。[构建与签名配置](../.github/workflows/linux-desktop.yml) · [升级用的软件源配置](../scripts/release/test-desktop-upgrade.sh)
@@ -40,3 +51,9 @@ python3 tests/apt_https.py verify "$SNAPSHOT" "$SNAPSHOT/publisher.gpg" \
 ```
 
 完整升级演练从仓库的 **Linux desktop** 工作流进入，选择测试签名模式 `test`。原生架构 runner 会重建两个版本，完成签名、下载、安装和窗口检查。查看 `archive` 作业中的 HTTPS 检查，以及两个 `upgrade` 作业中的版本、进度续读与卸载结果。这个测试会安装和卸载软件，复跑时使用可还原的测试机。[HTTPS 验收入口](../tests/apt_https.py) · [工作流](../.github/workflows/linux-desktop.yml)
+
+## 实测排错：签名正确，候选版本却停在旧版
+
+首次运行时，两个架构都装好了 0.1.0。切到新快照后，APT 成功下载新版 `InRelease`，`apt-get update` 的退出码也是 0，但没有再次下载 `Packages`；`apt-cache policy pipe-rpc-desktop` 的 Installed 和 Candidate 均为 0.1.0。此时任务尚未提交。检查发布顺序发现，工作流先生成了新版快照，再生成旧版快照，导致新版签名正文中的 `Date` 早于客户端已经接受的旧版。[首次运行记录](https://github.com/cloudwallker/pipe-rpc-bridge/actions/runs/46230208479)
+
+在 Ubuntu 的 APT 2.8.4 上保持 HTTPS 地址、仓库公钥和包内容相同，使用独立客户端状态重现实验。新版索引时间比旧版早 3 秒时，候选停在 0.1.0；新版时间晚 3 秒时，APT 重新读取两种架构的包索引，候选变为 0.1.1。修复后先生成旧版，随后生成新版，并断言两份已签 `InRelease` 中的日期严格递增。以后排查类似情况，三个观察值应一起看：是否下载了包索引、候选版本是什么、两份签名正文的日期顺序如何。

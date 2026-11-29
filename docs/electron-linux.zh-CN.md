@@ -286,3 +286,25 @@ dpkg-query -W -f='${Status} ${Version}\n' "$pkg"
 在 WSL2 的 Ubuntu 24.04.3、x86_64、APT 2.8.4 上，使用隔离的 APT 状态和一次性签名密钥，四份纯文本 DEB（1.0.0、1.1.0，各含 amd64 和 arm64 标签）均从签名源下载成功。两个架构各自的 apt-get -s 都规划了从 1.0.0 到 1.1.0 的升级。改动 InRelease 得到 BADSIG，等长更改 DEB 得到 Hash Sum mismatch，两个负例的退出码都是 100。实验验证的是索引、下载与升级选择，未在该实验中安装桌面程序。
 
 [Debian APT 信任机制](https://manpages.debian.org/stable/apt/apt-secure.8.en.html) · [APT 软件源选项](https://manpages.debian.org/stable/apt/sources.list.5.en.html) · [apt-get 命令](https://manpages.debian.org/stable/apt/apt-get.8.en.html)
+
+## 11. 一个真实的双架构升级实验
+
+假设 A 在旧版桌面刚看到第一段回复就要升级，B 同时在另一账号下工作。一次成功的升级要能回答三个问题：磁盘上换成了哪个版本、新窗口找回了哪份任务、B 的任务是否受影响。下面是 Pipe RPC Desktop 从 0.1.0 到 0.1.1 的实际验收。
+
+| 时刻 | 系统发生什么 | 用户看到什么 |
+| --- | --- | --- |
+| 下载候选包 | APT 用私有 HTTPS 连接和仓库签名验证 0.1.1 并预取 DEB，系统里仍安装着 0.1.0。 | A、B 均使用旧版，各自发出一份有独立标记的任务，并看到第一段进度。 |
+| 替换已安装的包 | A 退出后才执行 apt-get --only-upgrade，dpkg 报告已安装版本变为 0.1.1。 | B 保留原进程、原窗口，继续观察并拿到 274。 |
+| 重新连接原任务 | A 以原用户目录启动，新进程报告 0.1.1。重新输入同一账号凭据，应用按本地保存的任务标识和游标读后续事件。 | 升级前的前缀与升级后收到的文本拼接，和答案 42 完全相符。模型调用日志中每个账号各只有一次输入。 |
+
+### 软件源出了问题，看哪一层
+
+两种架构的新版包都能从测试 HTTPS 源取得。换错 TLS CA 时，APT 无法信任服务器证书；使用证书未覆盖的主机名时，主机名校验失败；TLS 正常但 Signed-By 指向无关公钥时，APT 无法验证仓库签名。这三个失败各自独立，APT 的退出码均为 100。排查时先看具体错误，再查对应密钥或证书。
+
+### 为什么签名正确，APT 仍然只给旧版
+
+首次验收时，APT 成功下载新版 InRelease，更新命令退出码为 0，但 Candidate 仍是 0.1.0。构建记录显示先生成了新版索引，再生成旧版。保持 URL、发布公钥和包内容不变，用 APT 2.8.4 重测：新版签名索引的 Date 比旧版早 3 秒，客户端保留旧候选；晚 3 秒，两个架构的 Packages 都会重新获取。修复后按发行顺序生成索引，并核对签名日期严格递增。
+
+本轮在原生 Ubuntu 24.04 x64 和 arm64 的临时测试机上分别执行，同一架构使用两个真实 Electron 窗口、Java 账号中继和两个 Pi 1.6.1 进程，模型是可重复的本地算术夹具。私有测试源监听运行器回环地址。不同物理网络和正式发行密钥留给实际部署验收。
+
+[查看本轮原生 CI 记录](https://github.com/cloudwallker/pipe-rpc-bridge/actions/runs/46230816246) · [复跑方法与范围](https://github.com/cloudwallker/pipe-rpc-bridge/blob/main/docs/desktop-upgrade.zh-CN.md)
