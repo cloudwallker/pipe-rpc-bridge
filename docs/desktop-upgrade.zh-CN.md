@@ -4,6 +4,15 @@
 
 双架构作业从已验证的 [0.1.2 源码](https://github.com/cloudwallker/pipe-rpc-bridge/tree/6f35bc9f4cb2a0a4a381b8fdc6b67b3a5914f44b)构建旧包，与 0.1.3 候选包分别生成测试签名快照。新装作业打开已安装的真实窗口，检查离线手册、预览和发送；升级作业从旧版发起两份任务，升级后核对续读游标及最终结果。[安装窗口测试](../tests/desktop-ui.cjs) · [在途升级测试](../tests/desktop-upgrade.cjs) · [双架构工作流](../.github/workflows/linux-desktop.yml)
 
+提交 [48110b4](https://github.com/cloudwallker/pipe-rpc-bridge/commit/48110b47be46de5712a131c7c9b5be65b76f67fa) 的两个原生架构均通过测试签名源的新装和在途升级。新装后的窗口可在登录前打开手册、预览正文；测试中继收到零个请求。登录后，完整正文长 2048 个 UTF-16 单元时可发送；多一个单元时，窗口保留问题并阻止提交。首次提交遇到 504，再次提交仍使用原 ID 和原文；等待期间编辑的下一份草稿得以保留。两架构的升级作业另行核对原任务的游标和结果。[完整工作流](https://github.com/cloudwallker/pipe-rpc-bridge/actions/runs/46286018362)
+
+| 平台 | 签名源新装及窗口测试 | 两份任务执行中升级 |
+| --- | --- | --- |
+| x64（amd64） | [安装作业](https://github.com/cloudwallker/pipe-rpc-bridge/actions/runs/46286018362/job/141419911503) | [升级作业](https://github.com/cloudwallker/pipe-rpc-bridge/actions/runs/46286018362/job/141419911539) |
+| ARM64 | [安装作业](https://github.com/cloudwallker/pipe-rpc-bridge/actions/runs/46286018362/job/141419911551) | [升级作业](https://github.com/cloudwallker/pipe-rpc-bridge/actions/runs/46286018362/job/141419911488) |
+
+在这次工作流的 Artifacts 区域可取得测试用的 `desktop-deb-amd64`、`desktop-deb-arm64` 和 `apt-test`。工件保留 7 天。此次执行使用临时测试密钥，正式签名推广按工作流条件跳过。[签名归档](https://github.com/cloudwallker/pipe-rpc-bridge/actions/runs/46286018362/job/141419677239)
+
 ## 0.1.2 历史验收
 
 0.1.2 验收时，流水线从已验收的 [0.1.1 源码](https://github.com/cloudwallker/pipe-rpc-bridge/tree/c448dbe498b8548c9459a968f3c7df058f8510b0)构建基线，使用临时签名密钥生成 0.1.1 和 0.1.2 两份快照。改动原因及桌面故障回归见[复查和修复记录](code-review-2026-11-29.zh-CN.md)。
