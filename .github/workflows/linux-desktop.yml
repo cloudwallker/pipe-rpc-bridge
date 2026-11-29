@@ -162,7 +162,6 @@ jobs:
           test "${#amd[@]}" = 1
           test "${#arm[@]}" = 1
           version=$(dpkg-deb -f "${amd[0]}" Version)
-          bash scripts/release/make-apt-repo.sh "${amd[0]}" "${arm[0]}" snapshot
           if [[ "$SIGN_MODE" == test ]]; then
             old_amd=(artifacts/baseline-deb-amd64/*.deb)
             old_arm=(artifacts/baseline-deb-arm64/*.deb)
@@ -171,6 +170,22 @@ jobs:
             dpkg --compare-versions "$(dpkg-deb -f "${old_amd[0]}" Version)" lt "$version"
             bash scripts/release/make-apt-repo.sh "${old_amd[0]}" "${old_arm[0]}" baseline-snapshot
             tar -cf apt-baseline.tar -C baseline-snapshot .
+            # Release dates have one-second resolution. Publish the candidate after the baseline.
+            sleep 1
+          fi
+          bash scripts/release/make-apt-repo.sh "${amd[0]}" "${arm[0]}" snapshot
+          if [[ "$SIGN_MODE" == test ]]; then
+            release_time() {
+              local header
+              header=$(sed -n 's/^Date: //p' "$1/dists/stable/InRelease")
+              test -n "$header" && date -u -d "$header" +%s
+            }
+            old_time=$(release_time baseline-snapshot)
+            new_time=$(release_time snapshot)
+            if (( new_time <= old_time )); then
+              echo 'Candidate Release date must be newer than the baseline.' >&2
+              exit 1
+            fi
           fi
           printf 'fingerprint=%s\nversion=%s\n' "$APT_SIGNING_FINGERPRINT" "$version" >> "$GITHUB_OUTPUT"
       - name: Read the signed snapshot as an APT client
