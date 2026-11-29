@@ -1,0 +1,11 @@
+# Desktop client and Linux distribution
+
+Open `pipe-rpc-desktop`, enter the HTTPS relay origin and a provisioned account credential, choose a device and submit text. For a relay on your own machine use `http://127.0.0.1:9000`. The app reads progress pages, displays the final result and can cancel the selected task. Closing the window leaves the task running. Reconnect with the same credential to resume the most recent task from its saved cursor. Device restarts and record eviction affect availability. Credentials stay in memory. The client stores task identifiers and a cursor under a relay- and credential-specific scope. Device services and model credentials belong on the machine running Pi. [Task protocol](tasks.zh-CN.md)
+
+From `desktop/` on Node 24, run `npm ci`, `npm test` and `npm start`. On independent native Linux builders, use `npm exec -- electron-builder --linux deb --x64 --publish never` or `--arm64`. Output is under `dist/`.
+
+The Linux desktop workflow creates both DEBs, signs the combined APT index, then installs each package via APT on its target architecture and runs the installed window smoke test. Push and PR builds use an ephemeral test key. For durable signing, dispatch from main with `signing=release`. Restrict the `desktop-release` environment to trusted branches and configure its signing key secret `APT_SIGNING_KEY_B64`, the independently confirmed primary fingerprint variable `APT_SIGNING_FINGERPRINT`, and the optional `APT_SIGNING_PASSPHRASE` secret. Signed snapshots are private workflow artifacts retained for seven days. Hosting an APT repository and distributing its trusted public key are separate operator actions. [Workflow](../.github/workflows/linux-desktop.yml) · [Chinese installation and verification guide](desktop.zh-CN.md)
+
+For the local signed-package test, run `bash scripts/release/test-apt.sh`. For two live Pi processes with the desktop protocol client, build the Java bridge and run `python3 tests/desktop_pi.py "$(command -v pi)"` on Linux with Pi 1.6.1 and Node available. The installed desktop test command is `pipe-rpc-desktop --smoke-test`.
+
+Run `npm run test:ui` from `desktop/` in a graphical session for a two-account test in two real Electron windows against a loopback fixture. [Recorded test results](desktop.zh-CN.md)

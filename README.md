@@ -2,11 +2,17 @@
 
 A Java bridge for Pi’s Linux stdio RPC. Through an account-scoped relay, users can send text tasks to their own computers, watch replies arrive and retrieve the final result. Each task gets a fresh Pi process. The bridge also supports concurrent RPC requests, tool outcome tracking and supervised process-tree cleanup.
 
-用户可按账号给自己电脑上的 Pi 发文本任务、看进度、取回结果。Java 在设备上通过 Linux 管道驱动 Pi，并管理会话并发和进程回收。[中文文档](README_ZH.md)
+The Electron desktop client connects to this relay with a provisioned account credential. The Linux workflow builds AMD64 and ARM64 Debian packages and signs an APT snapshot. [Desktop setup and distribution](docs/desktop.md)
 
-![Java sends requests on stdin, reads responses and events from stdout, and drains stderr independently](docs/images/stdio-flow.png)
+Electron 控制端可向名下电脑上的 Pi 发文本任务、续看进度、取结果和取消。Linux 发行流水线构建双架构 DEB、签署 APT 索引并验签安装。[中文文档](README_ZH.md)
+
+![Desktop task view showing a test device, streamed progress and its final answer](docs/images/desktop.png)
 
 ## Quick start
+
+The desktop UI uses a provisioned account and an existing relay. From `desktop/`, run `npm ci`, `npm test` and `npm start` with Node 24. The steps below exercise the bridge on Linux.
+
+![Java sends requests on stdin, reads responses and events from stdout, and drains stderr independently](docs/images/stdio-flow.png)
 
 From the repository root on Linux or WSL, use JDK 17+, Bash, GNU coreutils, curl, and Python 3. The first build downloads Jackson JARs from Maven Central and verifies their SHA-256 checksums. The following checks use local fixtures.
 

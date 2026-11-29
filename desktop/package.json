@@ -1,0 +1,47 @@
+{
+  "name": "pipe-rpc-desktop",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Desktop client for the Pipe RPC account relay",
+  "author": {
+    "name": "cloudwallker",
+    "email": "130576116+cloudwallker@users.noreply.github.com"
+  },
+  "homepage": "https://github.com/cloudwallker/pipe-rpc-bridge",
+  "main": "main.cjs",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test test/*.test.cjs",
+    "test:ui": "node ../tests/desktop-ui.cjs",
+    "dist:linux": "electron-builder --linux deb --publish never"
+  },
+  "devDependencies": {
+    "electron": "45.3.2",
+    "electron-builder": "26.15.3",
+    "playwright-core": "1.62.1"
+  },
+  "build": {
+    "appId": "io.github.cloudwallker.pipe_rpc_desktop",
+    "productName": "Pipe RPC Desktop",
+    "asar": true,
+    "files": [
+      "main.cjs",
+      "preload.cjs",
+      "relay.cjs",
+      "bookmarks.cjs",
+      "renderer.js",
+      "index.html",
+      "style.css"
+    ],
+    "directories": {
+      "output": "dist"
+    },
+    "linux": {
+      "executableName": "pipe-rpc-desktop",
+      "category": "Network",
+      "target": [
+        "deb"
+      ]
+    }
+  }
+}

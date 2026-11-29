@@ -7,3 +7,8 @@ __pycache__/
 *.key
 *.jks
 *.p12
+/desktop/node_modules/
+/desktop/dist/
+/snapshot/
+*.asc
+*.gpg

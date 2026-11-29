@@ -1,0 +1,64 @@
+# 在桌面上使用 Pi
+
+安装并运行 `pipe-rpc-desktop`，输入中继的 HTTPS 根地址和已配发的**账号**凭据。本机开发可填 `http://127.0.0.1:9000`。连接后选择设备，写一段文本并提交。进度按序号续读，任务完成后显示完整结果。取消后等到任务显示最终状态再判断是否已停止。[设备部署](remote-control.zh-CN.md) · [任务协议](tasks.zh-CN.md)
+
+账号凭据只在应用进程内使用。退出账号会清空当前界面，中止该账号的在途请求。本机按中继与账号凭据分别记录最近任务的设备、设备实例、任务 ID 和游标。关闭窗口后，设备仍继续执行；重新打开并使用同一凭据连接可从保存点继续观察。较早进度过期时请读最终结果。设备重启、任务淘汰或凭据轮换可能让旧进度无法继续。桌面程序只负责控制。JVM、Pi、兼容的 Node 和进程监督服务安装在执行设备。[任务保留规则](tasks.zh-CN.md)
+
+## 从源码运行
+
+使用 Node 24 和 npm。从仓库根目录运行以下命令，随后在显示窗口的环境中使用应用。开发机需要能下载锁定的 Electron 二进制。
+
+```bash
+cd desktop
+npm ci
+npm test
+npm start
+```
+
+Linux 两个原生作业分别运行下列命令。DEB 输出在各自的 `desktop/dist/`。包名为 `pipe-rpc-desktop`。控制端当前没有自定义原生 Node 插件；实际验收对象包括包内 Electron ELF 和系统运行库。
+
+```bash
+# 在 x64 作业、desktop 目录
+npm exec -- electron-builder --linux deb --x64 --publish never
+# 在单独的 arm64 作业、desktop 目录，先独立执行 npm ci
+npm exec -- electron-builder --linux deb --arm64 --publish never
+```
+
+## APT 发行与信任
+
+从 Electron 上游预编译件到包内 ELF、系统依赖和仓库签名的完整示例见[双架构 Linux 发行指南](electron-linux.zh-CN.md)。
+
+`Linux desktop` 工作流先分别构建两个 DEB，再汇总到一个 APT 快照。安装作业在各自架构从 `Signed-By` 限定的源安装，检查主程序 ELF，以普通用户加载实际窗口再卸载。工作流产物保留 7 天。默认分支推送和相关 PR 使用临时练习密钥，每次的指纹可能不同。只有独立的发行密钥适合给长期用户建立信任。[工作流](../.github/workflows/linux-desktop.yml)
+
+正式签名由有权限的维护者在 main 上手动运行工作流，选择 `release`。在 GitHub 的 `desktop-release` 环境限制受信分支和审批，配置 secret `APT_SIGNING_KEY_B64`（导出的签名密钥材料的 base64 编码）和变量 `APT_SIGNING_FINGERPRINT`（经独立渠道核对的主密钥完整指纹）。加密的密钥另需 secret `APT_SIGNING_PASSPHRASE`。签名步骤使用独立的临时 GnuPG 目录。测试与正式快照分别命名为 `apt-test` 和 `apt-release`。
+
+维护者把审查通过的正式快照部署到受控 HTTPS 软件源，再从独立渠道提供可信指纹和公钥。客户端将核对的公钥放入 `/etc/apt/keyrings/pipe-rpc.gpg`，赋予系统读取权限，并在 `/etc/apt/sources.list.d/pipe-rpc.sources` 中指定该公钥。以下域名是占位符。签名动作只生成快照，运行本工作流本身不会提供公网 APT 地址。
+
+```text
+Types: deb
+URIs: https://packages.example.invalid/pipe/
+Suites: stable
+Components: main
+Signed-By: /etc/apt/keyrings/pipe-rpc.gpg
+```
+
+运行 `sudo apt-get --error-on=any update`、`apt-cache policy pipe-rpc-desktop` 核对候选版本和来源，再执行 `sudo apt-get install pipe-rpc-desktop`。后续升级前后使用 `dpkg-query -W pipe-rpc-desktop` 对比版本。[APT 验签](https://manpages.debian.org/stable/apt/apt-secure.8.en.html)
+
+## 复跑验证
+
+- 桌面协议和恢复点测试：在 `desktop/` 运行 `npm test`。
+- 真实窗口联测：在有图形会话的机器上，从 `desktop/` 运行 `npm run test:ui`。Playwright 启动两个独立的 Electron 用户目录，通过本地测试中继并发发任务，并在请求悬置时切换账号。
+- 桌面客户端协议接入真实 Pi：在 Linux 安装 Pi 1.6.1 和兼容的 Node，执行 `bash build.sh`，再从仓库根目录运行 `python3 tests/desktop_pi.py "$(command -v pi)"`。使用两个本地 Pi 进程和离线算术模型，检查同一 UUID、客户端重连续读和取消隔离。
+- APT 实验：在装有 APT 工具、GnuPG、Python 3、dpkg 工具和 Bash 的 Linux 环境中运行 `bash scripts/release/test-apt.sh`。实验以两个架构、两个版本的纯文本测试包验证签名、下载及升级选择。
+- 安装后的离线窗口检查：在已配置图形会话中执行 `pipe-rpc-desktop --smoke-test`，成功输出 `PASS desktop window rendered` 并退出。
+
+## 2026 年 11 月 29 日验收记录
+
+| 环境与入口 | 观察结果 |
+| --- | --- |
+| Node，`npm test` | 6 项通过，覆盖切换账号后迟到的应答、任务归属、游标淘汰、恢复点保存、确认丢失后以原 UUID 与原文重试，以及 HTTP 状态和重定向处理。 |
+| Windows x64，Electron 45.3.2、Playwright 1.62.1，本地模拟中继 | 两个独立的真实 Electron 窗口同时提交不同文本，各自显示匹配的执行片段和最终答案。旧账号请求仍悬置时切换账号，迟到应答没有污染新账号的任务。两项通过。README 截图来自该次窗口验收。 |
+| Ubuntu 24.04.3 WSL2，Java 中继、两个设备 JVM、两个 Pi 1.6.1，`tests/desktop_pi.py` | 桌面端使用的两个 RelayClient 同时以相同任务 UUID 提交不同文本，均在任务完成前读到本账号标记。断开再连接后，从各自游标续读，完整文本和最终结果分别匹配 42、274。第二轮取消第一份任务，另一份仍返回 274。模型是本地算术夹具。两轮均通过。 |
+| Ubuntu 24.04.3 WSL2、APT 2.8.4，`scripts/release/test-apt.sh` | 8 项通过。两个版本、两种架构标记共四份纯文本 DEB 均能从签名源下载。APT 为两种架构正确规划 1.0.0 到 1.1.0 的模拟升级。改动签名元数据报 BADSIG，改动等长包内容报 Hash Sum mismatch，退出码均为 100。 |
+
+两个物理网络之间的连接、设备休眠恢复、真实模型供应商联网以及正式软件源交付需在目标部署环境验收。既有 Java/Pi 的 83 项历史记录另见[后端验证](validation.zh-CN.md)。

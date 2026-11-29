@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pipe RPC Desktop</title><link rel="stylesheet" href="style.css">
+<script src="renderer.js" defer></script></head>
+<body><header><div><strong>Pipe RPC</strong><span>设备控制台</span></div><button id="disconnect" hidden>切换账号</button></header>
+<main>
+<section id="login"><h1>连接账号中继</h1>
+<form id="connect"><label for="origin">中继地址</label><input id="origin" type="url" value="http://127.0.0.1:9000" required spellcheck="false">
+<label for="credential">账号凭据</label><input id="credential" type="password" required autocomplete="off">
+<p class="hint">使用管理员配发的账号凭据。关闭应用后需要重新输入。</p>
+<button class="primary">连接</button></form></section>
+<section id="workspace" hidden><h1>远程任务</h1><form id="compose">
+<label for="device">目标设备</label><select id="device"></select>
+<label for="prompt">任务文本</label><textarea id="prompt" rows="4" maxlength="2048" placeholder="写下需要这台设备处理的文本"></textarea>
+<button id="send" class="primary">发送任务</button></form>
+<section id="task" hidden><div class="line"><h2>执行进度</h2><span id="state"></span></div>
+<p id="identity" class="hint"></p><p id="gap" class="hint" hidden></p>
+<pre id="progress"></pre><div class="actions"><button id="resume" hidden>继续查看</button><button id="retrySubmit" hidden>用原任务 ID 重试</button><button id="cancel">取消任务</button></div>
+<section id="resultPanel" hidden><h2>结果</h2><pre id="result"></pre></section></section></section>
+<p id="notice" role="status" aria-live="polite"></p></main></body></html>

@@ -2,11 +2,17 @@
 
 用户可按账号给自己电脑上的 Pi 发文本任务，在运行时查看回复片段，完成后取回结果。Java 在设备上通过 Linux 管道启动独立的 Pi 任务进程，同时提供会话并发、工具取消与断线处理，以及 systemd 进程树回收。
 
-A Java bridge for Linux Pi RPC with account-scoped text tasks, live progress, result retrieval and process-tree cleanup. [English documentation](README.md)
+Electron 桌面端使用已配发的账号凭据连接中继。Linux 发行流水线分别构建 amd64 和 arm64 的 DEB，并生成签名 APT 快照。[桌面端使用与发行](docs/desktop.zh-CN.md)
 
-![Java 通过 stdin 发送命令，从 stdout 读取响应与事件，另用线程持续读取 stderr](docs/images/stdio-flow.png)
+Electron desktop and Java relay for account-scoped Linux Pi tasks, with dual-architecture DEB packaging and signed APT snapshots. [English documentation](README.md)
+
+![桌面控制端展示测试设备、本次任务的执行进度与最终结果](docs/images/desktop.png)
 
 ## 快速开始
+
+桌面端使用已配发的账号凭据连接中继。在 `desktop/` 中用 Node 24 依次运行 `npm ci`、`npm test`、`npm start`。下面的命令可单独验证设备侧 Java 桥接器。
+
+![Java 通过 stdin 发送命令，从 stdout 读取响应与事件，另用线程持续读取 stderr](docs/images/stdio-flow.png)
 
 在 Linux 或 WSL 的仓库根目录运行。准备 JDK 17 或以上版本、Bash、GNU coreutils、curl 和 Python 3。首次构建从 Maven Central 下载 Jackson JAR 并核对 SHA-256。以下三条命令使用本地测试进程。
 

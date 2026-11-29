@@ -1,0 +1,25 @@
+:root { color-scheme: light; font: 16px/1.55 "Source Sans 3", "Noto Sans CJK SC", sans-serif;
+  color: #182623; background: #f6f7f5 }
+* { box-sizing: border-box } body { margin: 0 } [hidden] { display: none !important }
+header { display: flex; justify-content: space-between; align-items: center; min-height: 70px;
+  border-bottom: 1px solid #d8dfdb; padding: 12px clamp(22px, 7vw, 76px); background: white }
+header strong { font-size: 19px; letter-spacing: -.02em } header span { margin-left: 20px; color: #52645e }
+main { max-width: 840px; margin: 32px auto; padding: 0 28px }
+#login { max-width: 510px; margin: 62px auto 0 }
+h1 { font-size: 31px; line-height: 1.2; margin: 0 0 25px } h2 { font-size: 20px; margin: 0 }
+label { display: block; font-weight: 600; margin: 17px 0 6px }
+input, textarea, select { display: block; width:100%; padding: 10px 12px; background: white; color: inherit;
+  border: 1px solid #acbcb4; border-radius: 6px; font: inherit }
+textarea { resize: vertical; min-height:92px }
+button { font: inherit; border: 1px solid #a8b9af; border-radius: 6px; color:#254637;
+  background: #fff; padding: 6px 17px; cursor:pointer }
+button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible {
+  outline: 3px solid #64a888; outline-offset: 2px }
+button:disabled { opacity: .52; cursor: default }
+.primary { background: #226348; border-color: #226348; color: white; margin-top: 14px }
+.hint, #state { font-size: 14px; color: #476156 } .hint { overflow-wrap: anywhere }
+#task { margin-top: 30px; padding-top: 20px; border-top: 1px solid #c8d3cc }
+pre { white-space: pre-wrap; overflow-wrap: anywhere; padding:12px; background: white; border-radius: 6px;
+  border: 1px solid #dae2dd; min-height: 55px; max-height:260px; overflow: auto; font: inherit }
+.line, .actions { display: flex; align-items: center; gap: 12px } #resultPanel { margin-top: 20px }
+#notice { font-weight: 600; color: #713c22 } #notice:empty {display:none}
