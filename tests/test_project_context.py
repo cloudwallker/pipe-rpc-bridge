@@ -3,6 +3,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -50,6 +51,22 @@ class ProjectContextTests(unittest.TestCase):
                 source_lines = (ROOT / source[1]).read_text(encoding="utf-8").splitlines()
                 self.assertTrue(any(len(line) >= 32 and not line.startswith("#") and line[:32] in text
                                     for line in source_lines), "expected material from the referenced source")
+
+    @unittest.skipUnless(shutil.which("node"), "desktop comparison requires Node.js")
+    def test_desktop_and_cli_export_the_same_topics_and_text(self):
+        catalog = json.loads(subprocess.check_output([
+            "node", "-e",
+            "process.stdout.write(JSON.stringify(require('./desktop/handbook.cjs').loadHandbook('./docs')))",
+        ], cwd=ROOT, timeout=10))
+        listing = self.export("--list")
+        self.assertEqual(listing.returncode, 0, listing.stderr)
+        self.assertEqual(listing.stdout.decode("utf-8").splitlines(),
+                         [row["key"] + "\t" + row["title"] for row in catalog])
+        for row in catalog:
+            with self.subTest(topic=row["key"]):
+                exported = self.export(row["key"])
+                self.assertEqual(exported.returncode, 0, exported.stderr)
+                self.assertEqual(exported.stdout, row["text"].encode("utf-8"))
 
     def test_exact_utf16_budget_includes_question_and_line_endings(self):
         prefix = "问题"

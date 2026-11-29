@@ -12,7 +12,7 @@ const { _electron: electron } = require(require.resolve('playwright-core', { pat
 
 function account(device, prompt, progress, answer) {
   return {
-    device, prompt, progress, answer, session: randomUUID(),
+    device, prompt, progress, answer, prepares: 0, session: randomUUID(),
     token: randomBytes(32).toString('hex'), tasks: new Map()
   }
 }
@@ -32,14 +32,20 @@ function makeRelay(accounts) {
       const device = user.device, session = user.session
       if (req.method === 'GET' && parts.length === 2) return send(res, 200, [device])
       if (parts[2] !== device) return send(res, 404, {})
-      if (parts[3] === 'state' && req.method === 'GET') return send(res, 200, { device, session })
+      if (parts[3] === 'state' && req.method === 'GET') {
+        user.prepares++
+        return send(res, 200, { device, session })
+      }
       if (parts[3] !== 'sessions' || parts[4] !== session || parts[5] !== 'tasks') return send(res, 404, {})
       const task = parts[6], identity = { device, session, task }
-      if (user.onRequest && await user.onRequest({ req, url, task, res, send })) return
+      let prompt
+      if (req.method === 'PUT') {
+        const chunks = []
+        for await (const part of req) chunks.push(part)
+        prompt = JSON.parse(Buffer.concat(chunks).toString('utf8')).prompt
+      }
+      if (user.onRequest && await user.onRequest({ req, url, task, res, send, prompt })) return
       if (req.method === 'PUT' && parts.length === 7) {
-        let body = ''
-        for await (const part of req) body += part
-        const { prompt } = JSON.parse(body)
         if (prompt !== user.prompt && prompt !== '等待设备回执') return send(res, 400, {})
         user.tasks.set(task, { prompt, finish: false })
         return send(res, 202, { ...identity, state: 'queued' })
@@ -104,6 +110,41 @@ async function waitText(page, id, expected) {
   await page.waitForFunction(([sel, text]) => document.querySelector(sel).textContent === text, [id, expected])
 }
 
+async function prepareHandbookDraft(page) {
+  const topic = page.locator('#handbookTopic')
+  const question = page.locator('#prompt')
+  await topic.selectOption('signing')
+  const options = await topic.locator('option').evaluateAll(items => items.map(option => option.value))
+  assert.deepEqual(options.sort(), ['', 'cleanup', 'desktop', 'diagnosis', 'isolation', 'overview',
+    'packaging', 'pipes', 'setup', 'signing', 'tasks', 'tools', 'verify'])
+  const preview = page.locator('#handbookPreview')
+  if (!await preview.isVisible()) await page.locator('#previewPanel summary').click()
+  assert.equal(await preview.evaluate(node => node.readOnly), true)
+  const excerpt = await preview.inputValue()
+  assert.ok(excerpt.includes('docs/technical-reference.zh-CN.md') && excerpt.includes('InRelease'))
+  assert.ok(excerpt.endsWith('\n'))
+
+  const prefix = '如何验证下载内容？🧪'
+  await question.fill(prefix)
+  await topic.selectOption('')
+  assert.equal(await question.inputValue(), prefix)
+  await topic.selectOption('signing')
+  const budget = 2048 - (excerpt + '\n问题：' + prefix + '\n').length
+  assert.ok(budget >= 0)
+  const full = prefix + '字'.repeat(budget)
+  await question.fill(full + '界')
+  assert.equal(await question.inputValue(), full + '界')
+  assert.equal(await page.locator('#send').isDisabled(), true)
+  await page.locator('#compose').evaluate(form => form.requestSubmit())
+
+  await question.fill(full)
+  const expected = excerpt + '\n问题：' + full + '\n'
+  assert.equal(await preview.inputValue(), expected)
+  assert.equal(expected.length, 2048)
+  assert.equal(await page.locator('#send').isEnabled(), true)
+  return expected
+}
+
 async function waitForBookmark(file, after) {
   const deadline = Date.now() + 5000
   do {
@@ -129,26 +170,59 @@ async function main() {
     const second = await openClient(path.join(tmp, 'second'))
     apps.push(second.app)
     const pa = first.page, pb = second.page
+    let requests = 0
+    server.on('request', () => { requests++ })
+    await pa.locator('#origin').fill(origin)
+    await pa.locator('#browseHandbook').click()
+    await pa.locator('#handbookTopic').selectOption('cleanup')
+    const preview = pa.locator('#handbookPreview')
+    if (!await preview.isVisible()) await pa.locator('#previewPanel summary').click()
+    await pa.locator('#prompt').fill('离线草稿 🧪')
+    assert.ok((await preview.inputValue()).includes('systemd'))
+    assert.ok((await preview.inputValue()).endsWith('问题：离线草稿 🧪\n'))
+    assert.equal(await pa.locator('#send').isVisible(), false)
+    await pa.locator('#compose').evaluate(form => form.requestSubmit())
+    await pa.locator('#backToLogin').click()
+    assert.equal(requests, 0)
     await Promise.all([connect(pa, origin, a.device, a.token), connect(pb, origin, b.device, b.token)])
+    assert.equal(await pa.locator('#handbookTopic').inputValue(), '')
+    assert.equal(await pa.locator('#prompt').inputValue(), '')
+    console.log('PASS offline handbook opens without a relay request and discards the draft on return')
     // Lose A's first submission acknowledgement and the first lookup.
     const submissions = []
+    const firstPut = Promise.withResolvers()
     let eventReads = 0
-    a.onRequest = ({ req, url, task, res, send }) => {
+    a.onRequest = ({ req, url, task, res, send, prompt }) => {
       if (req.method === 'PUT') {
-        submissions.push(task)
-        if (submissions.length === 1) { send(res, 504, {}); return true }
+        submissions.push({ task, prompt })
+        if (submissions.length === 1) {
+          firstPut.resolve(() => send(res, 504, {}))
+          return true
+        }
       } else if (url.pathname.endsWith('/events') && eventReads++ === 0) {
         send(res, 404, {})
         return true
       }
     }
-    await Promise.all([submit(pa, a.prompt), submit(pb, b.prompt)])
+    a.prompt = await prepareHandbookDraft(pa)
+    assert.equal(a.prepares, 0)
+    assert.equal(submissions.length, 0)
+    await Promise.all([pa.locator('#send').click(), submit(pb, b.prompt)])
+    const loseAcknowledgement = await firstPut.promise
+    await pa.locator('#handbookTopic').selectOption('tools')
+    await pa.locator('#prompt').fill('下一份问题')
+    loseAcknowledgement()
     await pa.locator('#retrySubmit').waitFor()
     assert.equal(await pa.locator('#send').isDisabled(), true)
     await pa.locator('#retrySubmit').click()
     await Promise.all([waitText(pa, '#progress', a.progress), waitText(pb, '#progress', b.progress)])
     assert.equal(submissions.length, 2)
-    assert.equal(submissions[0], submissions[1])
+    assert.deepEqual(submissions[1], submissions[0])
+    assert.equal(submissions[0].prompt, a.prompt)
+    assert.equal(await pa.locator('#handbookTopic').inputValue(), 'tools')
+    assert.equal(await pa.locator('#prompt').inputValue(), '下一份问题')
+    assert.equal(a.prepares, 1)
+    console.log('PASS handbook preview and retry preserve the complete 2048-unit prompt; overflow sends no request')
     console.log('PASS HTTP 504 recovery queries and explicitly retries the same task')
     assert.equal(await pa.locator('#state').textContent(), '执行中')
     assert.equal(await pb.locator('#state').textContent(), '执行中')
@@ -162,12 +236,13 @@ async function main() {
         busyResponse = () => send(res, 429, {})
         return true
       }
-      if (busyResponse && task === submissions[0] && url.pathname.endsWith('/events')) {
+      if (busyResponse && task === submissions[0].task && url.pathname.endsWith('/events')) {
         busyResponse()
         busyResponse = null
       }
     }
-    await submit(pa, a.prompt)
+    await pa.locator('#handbookTopic').selectOption('')
+    await submit(pa, '等待设备回执')
     await pa.waitForFunction(() => document.querySelector('#notice').textContent.includes('设备正忙'))
     assert.equal(await pa.locator('#resume').isVisible(), false)
     assert.equal(await pa.locator('#cancel').isEnabled(), true)
@@ -201,8 +276,12 @@ async function main() {
     const deadline = Date.now() + 9000
     while (!a.release && Date.now() < deadline) await new Promise(r => setTimeout(r, 30))
     assert.equal(typeof a.release, 'function')
+    await pa.locator('#handbookTopic').selectOption('tools')
+    await pa.locator('#prompt').fill('旧账号的工具问题')
     await pa.locator('#disconnect').click()
     await connect(pa, origin, b.device, b.token)
+    assert.equal(await pa.locator('#handbookTopic').inputValue(), '')
+    assert.equal(await pa.locator('#prompt').inputValue(), '')
     a.release()
     await pa.locator('#workspace').waitFor()
     await submit(pa, b.prompt)

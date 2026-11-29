@@ -6,7 +6,7 @@
 
 **第一次看项目，或准备换一个 AI 接手时，从根目录的 `AGENTS.md` 开始。** 它沿一次任务串起控制端、中继和设备，逐项给出学习资料、源码、验证入口及实测范围。Claude Code 和 Gemini CLI 的项目入口都引用它。检查新电脑的环境可运行 `python3 scripts/doctor.py`（Windows 可用 `py -3 scripts/doctor.py`）。[项目导读与学习资料索引](AGENTS.md) · [Claude Code 导入说明](https://code.claude.com/docs/en/memory) · [Gemini CLI 导入说明](https://geminicli.com/docs/cli/gemini-md/)
 
-**AI 只能收文字时**，可用 `python3 scripts/project-context.py --list` 选主题。例如 `python3 scripts/project-context.py signing --question "APT 怎么确认下载的 DEB 来自受信发布者？"` 会输出手册原文、出处和你的问题，整段可直接粘贴到对话框或设备任务框。[使用示例](AGENTS.md#给只能接收文本的-ai-提问)
+**给只能收文字的 AI 提问**，在桌面端 0.1.3 登录页点“离线查阅手册”，从 12 个主题选一节，加上问题，复制完整预览即可。已连接账号时，也可以直接把预览发给选中的 Pi 设备。终端用 `python3 scripts/project-context.py --list` 查看同一份目录。[桌面操作](docs/desktop.zh-CN.md) · [命令行用法](AGENTS.md#给只能接收文本的-ai-提问)
 
 按交付物查阅 17 个工作场景，涵盖需求规格、界面可访问性、接口兼容、数据迁移、发布验收、资料调研、表格分析和团队交接。每页给出输入、操作步骤、示例、验收方法及工具受限时的做法。[跨平台 Agent 技能与提示词手册（PDF）](docs/coding-agent-skills.zh-CN.pdf) · [直接复制 20 段中文提示词](docs/coding-agent-prompts.zh-CN.md)
 
@@ -16,7 +16,7 @@ Linux 回归还覆盖同一检出目录的并行构建，以及一个账号的�
 
 Electron 桌面端使用已配发的账号凭据连接中继。Linux 发行流水线分别构建 amd64 和 arm64 的 DEB，并生成签名 APT 快照。[桌面端使用与发行](docs/desktop.zh-CN.md)
 
-桌面端从 0.1.1 升级到 0.1.2 时，双架构验收会检查能否凭原账号和保存的游标找回执行中的任务，并核对另一账号的结果。验收使用私有 HTTPS 测试源和两个运行离线模型的 Pi 进程。[在途任务升级验收](docs/desktop-upgrade.zh-CN.md)
+桌面端从 0.1.2 升级到 0.1.3 时，双架构验收会检查能否凭原账号和已保存的游标找回执行中的任务，并核对另一账号的结果。验收使用私有 HTTPS 测试源和两个运行离线模型的 Pi 进程。[在途任务升级验收](docs/desktop-upgrade.zh-CN.md)
 
 Electron desktop and Java relay for account-scoped Linux Pi tasks, with dual-architecture DEB packaging and signed APT snapshots. [English documentation](README.md)
 

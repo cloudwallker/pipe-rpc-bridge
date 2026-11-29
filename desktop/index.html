@@ -5,16 +5,22 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Pipe RPC Desktop</title><link rel="stylesheet" href="style.css">
 <script src="renderer.js" defer></script></head>
-<body><header><div><strong>Pipe RPC</strong><span>设备控制台</span></div><button id="disconnect" hidden>切换账号</button></header>
+<body><header><div><strong>Pipe RPC</strong><span>设备控制台</span></div><button id="disconnect" hidden>切换账号</button><button id="backToLogin" hidden>返回登录</button></header>
 <main>
 <section id="login"><h1>连接账号中继</h1>
 <form id="connect"><label for="origin">中继地址</label><input id="origin" type="url" value="http://127.0.0.1:9000" required spellcheck="false">
 <label for="credential">账号凭据</label><input id="credential" type="password" required autocomplete="off">
 <p class="hint">使用管理员配发的账号凭据。关闭应用后需要重新输入。</p>
-<button class="primary">连接</button></form></section>
-<section id="workspace" hidden><h1>远程任务</h1><form id="compose">
-<label for="device">目标设备</label><select id="device"></select>
-<label for="prompt">任务文本</label><textarea id="prompt" rows="4" maxlength="2048" placeholder="写下需要这台设备处理的文本"></textarea>
+<button class="primary">连接</button></form>
+<button id="browseHandbook" type="button" disabled>离线查阅手册</button></section>
+<section id="workspace" hidden><h1 id="workspaceTitle">远程任务</h1><form id="compose">
+<div class="compose-options">
+<div id="deviceField"><label for="device">目标设备</label><select id="device"></select></div>
+<div><label for="handbookTopic">手册主题</label><select id="handbookTopic" disabled><option value="">自由文本</option></select></div>
+</div>
+<label id="promptLabel" for="prompt">任务文本</label><textarea id="prompt" rows="4" aria-describedby="promptRemaining" placeholder="写下需要这台设备处理的文本"></textarea>
+<div id="promptRemaining" class="hint"></div>
+<details id="previewPanel"><summary>预览完整正文</summary><textarea id="handbookPreview" aria-label="完整正文" rows="6" readonly></textarea></details>
 <button id="send" class="primary">发送任务</button></form>
 <section id="task" hidden><div class="line"><h2>执行进度</h2><span id="state"></span></div>
 <p id="identity" class="hint"></p><p id="gap" class="hint" hidden></p>

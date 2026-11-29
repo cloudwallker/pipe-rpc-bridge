@@ -2,7 +2,7 @@
 
 这套系统让一个账号给自己名下的 Linux 电脑发送文本任务、查看 Pi 正在输出的文字、取回最终答案。运行 Pi 的是设备，发起操作的是 Electron 桌面端或 Python 命令行，中间由 Java 服务校验归属、转发请求。只想先跑通一遍，可从第 2 节开始。维护后端看第 3–6 节，准备分发 Linux 包看第 7–8 节。
 
-本文对应桌面端 **0.1.2** 和 Pi **1.6.1**。[代码复查与修复记录](code-review-2026-11-29.zh-CN.md)保留了旧版的故障时序和修复版的回归结果。
+本文对应桌面端 **0.1.3** 和 Pi **1.6.1**。[代码复查与修复记录](code-review-2026-11-29.zh-CN.md)保留了旧版的故障时序和修复版的回归结果。
 
 ## 1. 一份任务经过哪些进程
 
@@ -109,6 +109,8 @@ Java 的 `ProcessBuilder` 启动 Pi，并要求三条独立管道。一个线程
 
 ## 6. 桌面端的恢复边界
 
+登录页可离线查阅安装包附带的手册，选题并复制原文和问题。连接账号后，在任务表单预览同一份正文，选定设备并发送。窗口只向主进程索取预设的[手册主题](project-topics.json)，正文来自随包的技术手册。切换账号会清空当前草稿。[桌面用法](desktop.zh-CN.md)
+
 书签键由中继 origin 与账号凭据共同派生。每个键保存最近一份任务的设备、实例、任务 ID 和确认的游标，总共保留最多 64 个键。磁盘书签不保存凭据、原文、已显示的文本和最终答案。关闭后在同一用户目录、使用原凭据重新连接，可从书签位置续看同一任务并单独取完整结果。重新输入凭据、设备服务持续运行、记录仍在保留期，是升级后恢复的三个条件。凭据轮换会改变书签键。[书签实现](../desktop/bookmarks.cjs) · [升级验收](desktop-upgrade.zh-CN.md)
 
 账号切换时中止旧请求。桌面主进程检验 IPC 消息来自预期窗口、主框架和本地页面，Renderer 启用了沙箱和上下文隔离。提交遇到连接中断、HTTP 408 或 5xx 时，界面保留原任务 ID 和原文，先查询设备。另一份提交等待确认时，原任务仍可观察和取消。已显示的事件页若未能写入书签，点击“继续查看”会补写该页，然后续读或显示最终结果。[桌面实现](../desktop/main.cjs) · [打包窗口回归](../tests/desktop-ui.cjs)
@@ -124,7 +126,7 @@ Java 的 `ProcessBuilder` 启动 Pi，并要求三条独立管道。一个线程
 | Node / Electron 的架构名 | `x64` | `arm64` |
 | Linux 内核架构 | `x86_64` | `aarch64` |
 | Debian 包架构 | `amd64` | `arm64` |
-| 当前签名快照内文件 | `pipe-rpc-desktop_0.1.2_amd64.deb` | `pipe-rpc-desktop_0.1.2_arm64.deb` |
+| 当前版本的 DEB | `pipe-rpc-desktop_0.1.3_amd64.deb` | `pipe-rpc-desktop_0.1.3_arm64.deb` |
 
 项目锁定 Electron 45.3.2、electron-builder 26.15.3。两个原生 Ubuntu 24.04 runner 分别检出同一提交，校验 `process.arch`、`dpkg --print-architecture`，各自 `npm ci`、测试和打包。工作流使用系统 FPM 1.17.0 并设置 `USE_SYSTEM_FPM=true`。对应架构在各自宿主执行下列打包命令。[依赖和 DEB 配置](../desktop/package.json) · [实际工作流](../.github/workflows/linux-desktop.yml)
 
@@ -146,7 +148,7 @@ sha256sum dist/*.deb
 1. **组装。** 两个架构的 DEB 必须包名、版本相同。脚本在临时目录生成 `pool/main/{arch}/` 和 `dists/stable/main/binary-{arch}/Packages[.gz]`，汇总为 `Release`。[生成脚本](../scripts/release/make-apt-repo.sh)
 2. **签名与推广。** 脚本根据完整主密钥指纹导出公钥，用 GnuPG 生成内联签名 `InRelease`，再用 `gpgv` 自验。CI 测试索引包含 2 天有效期。手动从 main 选择 `release` 后，也须先用同一测试归档通过双架构新装和升级，再用原 DEB 生成正式签名工件。推广前核对上次已部署索引的固定摘要、签名、版本和分架构包摘要。正式索引的有效期默认 30 天。[发行环境与首次建源](desktop.zh-CN.md)
 3. **客户端验收。** 独立渠道确认发布者的完整指纹，把相应公钥放入该源专用 keyring，源定义通过 `Signed-By` 引用它。私有测试链分别改变 CA、主机名、仓库公钥，验证三种错误均被拒绝。安装作业另从签名的本地文件源新装；升级作业在测试机上使用同一 HTTPS 地址切换签名快照。[APT 检验](../scripts/release/check-apt.py) · [HTTPS 用例](../tests/apt_https.py)
-4. **在途升级。** 私有测试先生成 0.1.1 快照，再签 0.1.2，检查新版已签 `Date` 严格递增。两个原生架构都先装旧包，A、B 两个窗口各自跑 Pi 任务。关闭 A，执行实际 APT 升级，B 保持原进程运行。用新版重开 A 并输入原凭据，核对原任务 ID、游标和完整答案，再卸载。若 `apt-get update` 成功而候选仍旧，查看 `apt-cache policy pipe-rpc-desktop`、是否重新下载 `Packages`、两次签名的 `Date`。[升级验收与排错](desktop-upgrade.zh-CN.md)
+4. **在途升级。** 私有测试先生成 0.1.2 快照，再签 0.1.3，检查新版已签 `Date` 严格递增。两个原生架构都先装旧包，A、B 两个窗口各自跑 Pi 任务。关闭 A，执行实际 APT 升级，B 保持原进程运行。用新版重开 A 并输入原凭据，核对原任务 ID、游标和完整答案，再卸载。若 `apt-get update` 成功而候选仍旧，查看 `apt-cache policy pipe-rpc-desktop`、是否重新下载 `Packages`、两次签名的 `Date`。[升级验收与排错](desktop-upgrade.zh-CN.md)
 
 用私有临时源可验收签名链、索引有效期、新装和在途升级。真实发行密钥的保管、实际部署以及用户安装时信任的公钥，需在目标发行环境验证。[代码复查与修复记录](code-review-2026-11-29.zh-CN.md) · [双架构工作流](../.github/workflows/linux-desktop.yml)
 

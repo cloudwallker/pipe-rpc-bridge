@@ -1,6 +1,6 @@
 {
   "name": "pipe-rpc-desktop",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "private": true,
   "description": "Desktop client for the Pipe RPC account relay",
   "author": {
@@ -29,6 +29,7 @@
       "preload.cjs",
       "relay.cjs",
       "bookmarks.cjs",
+      "handbook.cjs",
       "renderer.js",
       "index.html",
       "style.css"
@@ -36,6 +37,13 @@
     "directories": {
       "output": "dist"
     },
+    "extraResources": [
+      {
+        "from": "../docs",
+        "to": "handbook",
+        "filter": ["technical-reference.zh-CN.md", "project-topics.json"]
+      }
+    ],
     "linux": {
       "executableName": "pipe-rpc-desktop",
       "category": "Network",

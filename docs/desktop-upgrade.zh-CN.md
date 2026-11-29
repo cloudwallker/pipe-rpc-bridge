@@ -1,8 +1,12 @@
 # 在任务执行期间升级 Linux 桌面端
 
-## 0.1.2 的验收入口
+## 0.1.2 到 0.1.3
 
-当前流水线从已验收的 [0.1.1 源码](https://github.com/cloudwallker/pipe-rpc-bridge/tree/c448dbe498b8548c9459a968f3c7df058f8510b0)构建基线，使用临时签名密钥生成 0.1.1 和 0.1.2 两份快照。在两个原生架构上分别验收新装和在途升级。正式签名前将待签归档与这些作业使用的 SHA-256 对齐。改动原因及桌面故障回归见[复查和修复记录](code-review-2026-11-29.zh-CN.md)。
+双架构作业从已验证的 [0.1.2 源码](https://github.com/cloudwallker/pipe-rpc-bridge/tree/6f35bc9f4cb2a0a4a381b8fdc6b67b3a5914f44b)构建旧包，与 0.1.3 候选包分别生成测试签名快照。新装作业打开已安装的真实窗口，检查离线手册、预览和发送；升级作业从旧版发起两份任务，升级后核对续读游标及最终结果。[安装窗口测试](../tests/desktop-ui.cjs) · [在途升级测试](../tests/desktop-upgrade.cjs) · [双架构工作流](../.github/workflows/linux-desktop.yml)
+
+## 0.1.2 历史验收
+
+0.1.2 验收时，流水线从已验收的 [0.1.1 源码](https://github.com/cloudwallker/pipe-rpc-bridge/tree/c448dbe498b8548c9459a968f3c7df058f8510b0)构建基线，使用临时签名密钥生成 0.1.1 和 0.1.2 两份快照。改动原因及桌面故障回归见[复查和修复记录](code-review-2026-11-29.zh-CN.md)。
 
 [签名归档作业](https://github.com/cloudwallker/pipe-rpc-bridge/actions/runs/46234528998/job/141258364432)使用独立 APT 状态从索引下载了两个 0.1.2 包。下表给出本次私有测试工件的校验值。
 

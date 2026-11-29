@@ -11,9 +11,17 @@ label { display: block; font-weight: 600; margin: 17px 0 6px }
 input, textarea, select { display: block; width:100%; padding: 10px 12px; background: white; color: inherit;
   border: 1px solid #acbcb4; border-radius: 6px; font: inherit }
 textarea { resize: vertical; min-height:92px }
+.compose-options { display:grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap:18px }
+.reader .compose-options { grid-template-columns:1fr }
+#browseHandbook { margin-top:18px }
+@media (max-width:640px) { .compose-options { grid-template-columns: 1fr; gap:0 } }
+#promptRemaining { margin-top:4px; text-align:right; font-variant-numeric:tabular-nums }
+#promptRemaining.over-limit { color:#923e25; font-weight:600 }
+#previewPanel summary { width:fit-content; cursor:pointer; color:#254637 }
+#handbookPreview { margin-top:8px; background:#fafbf9 }
 button { font: inherit; border: 1px solid #a8b9af; border-radius: 6px; color:#254637;
   background: #fff; padding: 6px 17px; cursor:pointer }
-button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible {
+button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, summary:focus-visible {
   outline: 3px solid #64a888; outline-offset: 2px }
 button:disabled { opacity: .52; cursor: default }
 .primary { background: #226348; border-color: #226348; color: white; margin-top: 14px }

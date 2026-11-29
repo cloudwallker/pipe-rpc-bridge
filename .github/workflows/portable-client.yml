@@ -2,10 +2,10 @@ name: Portable client
 
 on:
   pull_request:
-    paths: ['AGENTS.md', 'CLAUDE.md', 'GEMINI.md', 'scripts/doctor.py', 'scripts/pi-task.py', 'scripts/project-context.py', 'docs/technical-reference.zh-CN.md', 'tests/test_*.py', 'desktop/relay.cjs', 'desktop/bookmarks.cjs', 'desktop/test/**', '.github/workflows/portable-client.yml']
+    paths: ['AGENTS.md', 'CLAUDE.md', 'GEMINI.md', 'scripts/doctor.py', 'scripts/pi-task.py', 'scripts/project-context.py', 'docs/technical-reference.zh-CN.md', 'docs/project-topics.json', 'desktop/handbook.cjs', 'tests/test_*.py', 'desktop/relay.cjs', 'desktop/bookmarks.cjs', 'desktop/test/**', '.github/workflows/portable-client.yml']
   push:
     branches: [main]
-    paths: ['AGENTS.md', 'CLAUDE.md', 'GEMINI.md', 'scripts/doctor.py', 'scripts/pi-task.py', 'scripts/project-context.py', 'docs/technical-reference.zh-CN.md', 'tests/test_*.py', 'desktop/relay.cjs', 'desktop/bookmarks.cjs', 'desktop/test/**', '.github/workflows/portable-client.yml']
+    paths: ['AGENTS.md', 'CLAUDE.md', 'GEMINI.md', 'scripts/doctor.py', 'scripts/pi-task.py', 'scripts/project-context.py', 'docs/technical-reference.zh-CN.md', 'docs/project-topics.json', 'desktop/handbook.cjs', 'tests/test_*.py', 'desktop/relay.cjs', 'desktop/bookmarks.cjs', 'desktop/test/**', '.github/workflows/portable-client.yml']
   workflow_dispatch:
 
 permissions:

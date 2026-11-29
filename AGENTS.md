@@ -4,7 +4,9 @@
 
 ## 给只能接收文本的 AI 提问
 
-在有仓库副本的电脑上，用 Python 3.7+ 从技术手册导出一个主题。以下示例会在本机显示原文章节、出处和问题。将整段输出粘贴给 AI，或放进 Electron 桌面端的任务框。Windows 可把 `python3` 换成 `py -3` 或 `python`。
+已安装桌面端 0.1.3 时，可从登录页进入“离线查阅手册”，选择章节、补充问题，展开完整预览后复制给其他 AI。在账号已连接的任务表单选择主题，可将同样的内容发给名下设备。[桌面操作](docs/desktop.zh-CN.md)
+
+有仓库副本时，可以用 Python 3.7+ 在终端导出同一主题。Windows 可把 `python3` 换成 `py -3` 或 `python`。
 
 ```sh
 python3 scripts/project-context.py --list

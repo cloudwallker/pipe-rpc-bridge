@@ -4,7 +4,7 @@ A Java bridge for Pi’s Linux stdio RPC. Through an account-scoped relay, users
 
 **New to this repository?** The shared guide traces one task from client to Pi, connects each topic to its source and tests, and describes the environments covered by published results. Give it to an agent with repository access. The Claude Code and Gemini CLI entry files import it. To check a new machine, run `python3 scripts/doctor.py` (Windows: `py -3 scripts/doctor.py`). [Project guide and learning materials (中文)](AGENTS.md)
 
-For an AI that only accepts text, run `python3 scripts/project-context.py --list` and pick a handbook topic. For example, `python3 scripts/project-context.py signing --question "How does APT verify a DEB?"` prints the Chinese source excerpt and your question for pasting into a chat or the desktop client. [Offline export and task submission](docs/tasks.zh-CN.md#跨环境交接一份任务)
+Desktop 0.1.3 bundles the same 12 Chinese handbook topics as the CLI. Open **离线查阅手册** on the login screen to select a topic, add a question and copy the full prompt into another AI. After connecting an account, use the task form to send the previewed text to a selected Pi device. For command-line use, start with `python3 scripts/project-context.py --list`. [Desktop guide](docs/desktop.md)
 
 The Chinese field guide covers 17 workflows, from requirements, accessibility and database migrations to research, spreadsheet analysis and team handoffs. Each includes inputs, an example, an acceptance check and a fallback for limited tooling. [Read the handbook (PDF)](docs/coding-agent-skills.zh-CN.pdf) · [Copy the prompts (Markdown)](docs/coding-agent-prompts.zh-CN.md)
 
@@ -12,7 +12,7 @@ With a provisioned relay account, use `python3 scripts/pi-task.py devices` to li
 
 The Electron desktop client connects to this relay with a provisioned account credential. The Linux workflow builds AMD64 and ARM64 Debian packages and signs an APT snapshot. [Desktop setup and distribution](docs/desktop.md)
 
-The upgrade test moves from 0.1.1 to 0.1.2 through a signed loopback HTTPS repository while two Pi tasks are running. It checks the resumed task identity, cursor and result on each native architecture. [Upgrade procedure and checks](docs/desktop-upgrade.zh-CN.md)
+The upgrade test moves from 0.1.2 to 0.1.3 through a signed loopback HTTPS repository while two Pi tasks are running. It checks the resumed task identity, cursor and result on each native architecture. [Upgrade procedure and checks](docs/desktop-upgrade.zh-CN.md)
 
 Electron 控制端可向名下电脑上的 Pi 发文本任务、续看进度、取结果和取消。Linux 发行流水线构建双架构 DEB、签署 APT 索引并验签安装。[中文文档](README_ZH.md)
 

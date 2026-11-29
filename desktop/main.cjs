@@ -3,6 +3,7 @@ const path = require('node:path')
 const { pathToFileURL } = require('node:url')
 const { RelayClient, RelayError, validateRef } = require('./relay.cjs')
 const { Bookmarks } = require('./bookmarks.cjs')
+const { loadHandbook } = require('./handbook.cjs')
 
 const client = new RelayClient()
 const page = path.join(__dirname, 'index.html')
@@ -23,6 +24,10 @@ function requireCurrent(ref) {
 }
 
 const operations = {
+  handbook() {
+    const directory = app.isPackaged ? path.join(process.resourcesPath, 'handbook') : path.join(__dirname, '..', 'docs')
+    return loadHandbook(directory)
+  },
   async connect(origin, credential) {
     current = null
     submitting = null
@@ -87,7 +92,8 @@ function register() {
       } catch (error) {
         return { ok: false, status: error instanceof RelayError ? error.status : -1,
           deliveryUncertain: error instanceof RelayError && error.deliveryUncertain,
-          message: error instanceof RelayError ? error.message : '本机未能保存或读取任务进度' }
+          message: error instanceof RelayError ? error.message :
+            name === 'handbook' ? '未能读取随应用安装的手册' : '本机未能保存或读取任务进度' }
       }
     })
   }

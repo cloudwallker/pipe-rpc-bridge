@@ -1,6 +1,7 @@
 """Print a section of the project handbook as a UTF-8 prompt for an AI reader."""
 
 import argparse
+import json
 from pathlib import Path
 import re
 import sys
@@ -9,20 +10,6 @@ import sys
 SOURCE = "docs/technical-reference.zh-CN.md"
 HANDBOOK = Path(__file__).resolve().parents[1] / SOURCE
 MAX_UNITS = 2048  # TaskHttp.validPrompt uses Java String.length().
-TOPICS = {
-    "overview": "## 1. 一份任务经过哪些进程",
-    "setup": "## 2. 从源码跑通一次",
-    "tasks": "## 3. 任务身份、接口与续读",
-    "isolation": "## 4. 三层并发与账号隔离",
-    "pipes": "### 管道读写与事件队列",
-    "tools": "### 工具取消与断线",
-    "cleanup": "### JVM 退出与进程树回收",
-    "desktop": "## 6. 桌面端的恢复边界",
-    "packaging": "## 7. Electron 如何分发 x64 和 arm64 预编译包",
-    "signing": "## 8. Linux 包的签名、安装与升级",
-    "diagnosis": "## 9. 值班时先判断哪一段出问题",
-    "verify": "## 10. 如何复跑验证",
-}
 
 
 def read_section(heading):
@@ -52,18 +39,22 @@ def read_section(heading):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("topic", choices=TOPICS, nargs="?")
+    try:
+        topics = json.loads(HANDBOOK.with_name("project-topics.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        parser.exit(1, "Could not read docs/project-topics.json.\n")
+    parser.add_argument("topic", choices=topics, nargs="?")
     parser.add_argument("--list", action="store_true", help="list the available topics")
     parser.add_argument("--question", help="include a question after the excerpt")
     args = parser.parse_args()
     if args.list:
         if args.topic or args.question is not None:
             parser.error("--list takes no topic or question")
-        output = "".join(f"{key}\t{heading.lstrip('# ')}\n" for key, heading in TOPICS.items())
+        output = "".join(f"{key}\t{heading.lstrip('# ')}\n" for key, heading in topics.items())
     else:
         if not args.topic:
             parser.error("select a topic or use --list")
-        heading = TOPICS[args.topic]
+        heading = topics[args.topic]
         try:
             excerpt = read_section(heading)
         except (OSError, ValueError):
