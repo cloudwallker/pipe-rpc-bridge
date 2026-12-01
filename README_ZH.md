@@ -69,3 +69,5 @@ printf '%s' '把这条通知缩成一句话：周五例会改到下午三点，�
 中继和设备端均监听本机回环地址。跨机器连接需要另行配置 HTTPS 反向代理或经过认证的隧道。远程测试在同一 Linux 主机上启动独立的设备 JVM，验证跨账号取消活动工具被拒绝、设备所属账号取消成功，以及中继对不受信证书和错误主机名的拒绝行为。[回环 TLS 测试](tests/tls_checks.py) · [账号、设备与 HTTP 示例](docs/remote-control.zh-CN.md) · [实测记录](docs/validation.zh-CN.md)
 
 具备上述 Linux 用户服务、OpenSSL 和 JDK 工具时，可用 `bash scripts/verify-all.sh "$(command -v pi)"` 一次执行完整测试。
+
+输入 `python3 scripts/project-context.py --find 升级` 可以按标题片段检索离线手册，也支持按英文主题键搜索。
