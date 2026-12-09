@@ -75,3 +75,5 @@ Check a handbook excerpt and question against the relay's UTF-16 prompt limit, i
 ```sh
 python scripts/project-context.py overview --budget
 ```
+
+Use `python3 scripts/project-context.py --find desktop` to filter the offline topic list by a case-insensitive key or Chinese heading fragment.

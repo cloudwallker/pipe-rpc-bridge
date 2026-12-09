@@ -75,3 +75,5 @@ printf '%s' '把这条通知缩成一句话：周五例会改到下午三点，�
 ```sh
 python scripts/project-context.py overview --budget
 ```
+
+输入 `python3 scripts/project-context.py --find 升级` 可以按标题片段检索离线手册，也支持按英文主题键搜索。
