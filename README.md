@@ -69,3 +69,11 @@ printf '%s' 'Summarize this decision in one line: the release moves to Friday.' 
 Both the relay and device endpoint listen on loopback. Connect separate machines using an externally configured HTTPS reverse proxy or authenticated tunnel. The tests run separate JVMs on one Linux host. They verify that another account cannot cancel an active tool, that the owning account can, and that the relay rejects untrusted certificates and hostnames that fail verification. [Local TLS check](tests/tls_checks.py) · [Setup and HTTP examples](docs/remote-control.zh-CN.md) · [Validation results](docs/validation.zh-CN.md)
 
 Run the full suite with `bash scripts/verify-all.sh "$(command -v pi)"` on a Linux host with the user service manager, OpenSSL and the JDK tools available.
+
+Check a handbook excerpt and question against the relay's UTF-16 prompt limit, including the exact remaining capacity for over-limit drafts.
+
+```sh
+python scripts/project-context.py overview --budget
+```
+
+Use `python3 scripts/project-context.py --find desktop` to filter the offline topic list by a case-insensitive key or Chinese heading fragment.

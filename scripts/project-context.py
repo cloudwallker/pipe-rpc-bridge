@@ -44,12 +44,21 @@ def main():
     except (OSError, ValueError):
         parser.exit(1, "Could not read docs/project-topics.json.\n")
     parser.add_argument("topic", choices=topics, nargs="?")
-    parser.add_argument("--list", action="store_true", help="list the available topics")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--find", metavar="TEXT", help="find topics by key or heading")
+    mode.add_argument("--list", action="store_true", help="list the available topics")
     parser.add_argument("--question", help="include a question after the excerpt")
+    parser.add_argument("--budget", action="store_true", help="print the UTF-16 prompt size and remaining capacity as JSON")
     args = parser.parse_args()
-    if args.list:
-        if args.topic or args.question is not None:
-            parser.error("--list takes no topic or question")
+    if args.list or args.find is not None:
+        if args.topic or args.question is not None or args.budget:
+            parser.error("topic listing takes no topic, question or budget mode")
+        if args.find is not None:
+            term = args.find.strip().casefold()
+            if not term:
+                parser.error("--find requires nonblank text")
+            topics = {key: title for key, title in topics.items()
+                      if term in key.casefold() or term in title.casefold()}
         output = "".join(f"{key}\t{heading.lstrip('# ')}\n" for key, heading in topics.items())
     else:
         if not args.topic:
@@ -70,6 +79,9 @@ def main():
             units = len(output.encode("utf-16-le")) // 2
         except UnicodeEncodeError:
             parser.error("the prompt contains invalid Unicode")
+        if args.budget:
+            print(json.dumps({"used": units, "limit": MAX_UNITS, "remaining": MAX_UNITS - units}))
+            return
         if units > MAX_UNITS:
             parser.error(f"prompt is {units} UTF-16 units; limit {MAX_UNITS} (over by {units - MAX_UNITS})")
     sys.stdout.buffer.write(output.encode("utf-8"))
