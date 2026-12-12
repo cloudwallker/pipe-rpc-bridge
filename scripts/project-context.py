@@ -47,11 +47,13 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--find", metavar="TEXT", help="find topics by key or heading")
     mode.add_argument("--list", action="store_true", help="list the available topics")
-    parser.add_argument("--question", help="include a question after the excerpt")
+    question = parser.add_mutually_exclusive_group()
+    question.add_argument("--question", help="include a question after the excerpt")
+    question.add_argument("--question-stdin", action="store_true", help="read a UTF-8 question from stdin")
     parser.add_argument("--budget", action="store_true", help="print the UTF-16 prompt size and remaining capacity as JSON")
     args = parser.parse_args()
     if args.list or args.find is not None:
-        if args.topic or args.question is not None or args.budget:
+        if args.topic or args.question is not None or args.question_stdin or args.budget:
             parser.error("topic listing takes no topic, question or budget mode")
         if args.find is not None:
             term = args.find.strip().casefold()
@@ -69,6 +71,18 @@ def main():
         except (OSError, ValueError):
             parser.exit(1, f"Could not read the {args.topic} section in {SOURCE}.\n")
         output = f"Pipe RPC Bridge · {heading.lstrip('# ')}\n来源：{SOURCE}\n\n{excerpt}\n"
+        if args.question_stdin:
+            # A UTF-16 code unit takes at most three UTF-8 bytes. Allow a BOM and final CRLF.
+            limit = 3 * MAX_UNITS + 5
+            try:
+                data = sys.stdin.buffer.read(limit + 1)
+                if len(data) > limit:
+                    parser.error("question exceeds the input byte limit")
+                args.question = data.decode("utf-8-sig")
+            except (UnicodeDecodeError, OSError):
+                parser.error("could not read a UTF-8 question")
+            if args.question.endswith("\n"):
+                args.question = args.question[:-2] if args.question.endswith("\r\n") else args.question[:-1]
         if args.question is not None:
             if not args.question.strip():
                 parser.error("--question must contain text")

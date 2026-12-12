@@ -86,6 +86,24 @@ class ProjectContextTests(unittest.TestCase):
                 self.assertNotEqual(invalid.returncode, 0)
                 self.assertEqual(invalid.stdout, b"")
 
+    def test_multiline_question_from_stdin_matches_argument_and_budget(self):
+        def pipe(data, *options):
+            return subprocess.run([sys.executable, str(EXPORTER), "tasks", "--question-stdin", *options],
+                                  cwd=self.directory, env=self.env, input=data,
+                                  capture_output=True, timeout=10)
+
+        text = "检查 🌏\n第二行"
+        data = (text + "\r\n").encode("utf-8-sig")
+        for flags in ((), ("--budget",)):
+            result = pipe(data, *flags)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(result.stdout, self.export("tasks", "--question", text, *flags).stdout)
+        for body in (b"\xff", b"  ", b"n\x00ul", b"x" * 8000):
+            result = pipe(body)
+            self.assertEqual(result.returncode, 2)
+            self.assertFalse(result.stdout)
+        self.assertEqual(pipe(data, "--question", "extra").returncode, 2)
+
     def test_same_export_can_be_sent_unchanged_through_submit(self):
         args = ("tasks", "--question", "两个账号使用同一个任务 UUID 时，怎样核对结果？ 🌏")
         export = self.export(*args)
