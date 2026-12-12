@@ -86,6 +86,15 @@ class ProjectContextTests(unittest.TestCase):
                 self.assertNotEqual(invalid.returncode, 0)
                 self.assertEqual(invalid.stdout, b"")
 
+    def test_search_combines_terms_within_the_same_topic(self):
+        terms = ["verify", "VERIFY-ALL.SH"]
+        matches = [set(self.export("--search", term).stdout.splitlines()) for term in terms]
+        result = self.export("--search", terms[0], "--search", terms[1])
+        self.assertEqual(result.returncode, 0)
+        self.assertTrue(result.stdout)
+        self.assertEqual(set(result.stdout.splitlines()), matches[0] & matches[1])
+        self.assertEqual(self.export("--search", terms[0], "--search", " ").returncode, 2)
+
     def test_body_search_returns_only_matching_catalog_rows(self):
         query = "VERIFY-ALL.SH"
         self.assertFalse(self.export("--find", query).stdout)

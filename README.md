@@ -81,3 +81,9 @@ Use `python3 scripts/project-context.py --find desktop` to filter the offline to
 For multiline questions, pipe UTF-8 text to `python scripts/project-context.py tasks --question-stdin`. A leading BOM and one final LF or CRLF are stripped. Add `--budget` to measure the assembled prompt without printing its contents.
 
 `python scripts/project-context.py --search verify-all.sh` searches the handbook excerpts, keys and headings offline, ignoring case. The output lists only matching keys and titles. Use `--find` to restrict matching to the catalog.
+
+Repeat `--search` to require every term in a single topic. Each term may match its key, title or excerpt. The exporter reads the local handbook at most once and prints matching catalog rows in source order.
+
+```console
+python scripts/project-context.py --search verify --search verify-all.sh
+```

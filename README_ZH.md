@@ -81,3 +81,9 @@ python scripts/project-context.py overview --budget
 将 UTF-8 多行问题通过管道传入 `python scripts/project-context.py tasks --question-stdin`，可避开终端参数转义。程序去除开头的 BOM 和末尾的一次 LF 或 CRLF。配合 `--budget` 可只查看拼接后的长度。
 
 `python scripts/project-context.py --search verify-all.sh` 可离线搜索手册正文、主题键与标题，忽略大小写，仅返回匹配的主题键和标题。使用 `--find` 可将范围限定到目录。
+
+重复传入 `--search` 可要求所有关键词出现在同一主题内。每个词可以分别命中主题键、标题或正文。工具最多读取一次本地手册，按原目录顺序输出匹配项。
+
+```console
+python scripts/project-context.py --search verify --search verify-all.sh
+```
