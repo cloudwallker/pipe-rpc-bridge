@@ -79,3 +79,5 @@ python scripts/project-context.py overview --budget
 Use `python3 scripts/project-context.py --find desktop` to filter the offline topic list by a case-insensitive key or Chinese heading fragment.
 
 For multiline questions, pipe UTF-8 text to `python scripts/project-context.py tasks --question-stdin`. A leading BOM and one final LF or CRLF are stripped. Add `--budget` to measure the assembled prompt without printing its contents.
+
+`python scripts/project-context.py --search verify-all.sh` searches the handbook excerpts, keys and headings offline, ignoring case. The output lists only matching keys and titles. Use `--find` to restrict matching to the catalog.

@@ -46,15 +46,26 @@ def main():
     parser.add_argument("topic", choices=topics, nargs="?")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--find", metavar="TEXT", help="find topics by key or heading")
+    mode.add_argument("--search", metavar="TEXT", help="search topic keys, headings and handbook excerpts")
     mode.add_argument("--list", action="store_true", help="list the available topics")
     question = parser.add_mutually_exclusive_group()
     question.add_argument("--question", help="include a question after the excerpt")
     question.add_argument("--question-stdin", action="store_true", help="read a UTF-8 question from stdin")
     parser.add_argument("--budget", action="store_true", help="print the UTF-16 prompt size and remaining capacity as JSON")
     args = parser.parse_args()
-    if args.list or args.find is not None:
+    if args.list or args.find is not None or args.search is not None:
         if args.topic or args.question is not None or args.question_stdin or args.budget:
             parser.error("topic listing takes no topic, question or budget mode")
+        if args.search is not None:
+            term = args.search.strip().casefold()
+            if not term:
+                parser.error("--search requires nonblank text")
+            try:
+                topics = {key: title for key, title in topics.items()
+                          if term in key.casefold() or term in title.casefold()
+                          or term in read_section(title).casefold()}
+            except (OSError, ValueError):
+                parser.exit(1, f"Could not search sections in {SOURCE}.\n")
         if args.find is not None:
             term = args.find.strip().casefold()
             if not term:

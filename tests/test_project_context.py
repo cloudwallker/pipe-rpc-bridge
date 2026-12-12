@@ -86,6 +86,20 @@ class ProjectContextTests(unittest.TestCase):
                 self.assertNotEqual(invalid.returncode, 0)
                 self.assertEqual(invalid.stdout, b"")
 
+    def test_body_search_returns_only_matching_catalog_rows(self):
+        query = "VERIFY-ALL.SH"
+        self.assertFalse(self.export("--find", query).stdout)
+        search = self.export("--search", query)
+        self.assertEqual(search.returncode, 0, search.stderr)
+        self.assertIn(b"verify\t", search.stdout)
+        self.assertNotIn(query.lower().encode(), search.stdout.lower())
+        catalog = self.export("--list").stdout.splitlines()
+        self.assertTrue(all(line in catalog for line in search.stdout.splitlines()))
+        self.assertFalse(self.export("--search", ".*never-present.*").stdout)
+        for args in (("--search", " "), ("--search", query, "--list"),
+                     ("--search", query, "--question-stdin")):
+            self.assertEqual(self.export(*args).returncode, 2)
+
     def test_multiline_question_from_stdin_matches_argument_and_budget(self):
         def pipe(data, *options):
             return subprocess.run([sys.executable, str(EXPORTER), "tasks", "--question-stdin", *options],
