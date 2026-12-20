@@ -86,6 +86,19 @@ class ProjectContextTests(unittest.TestCase):
                 self.assertNotEqual(invalid.returncode, 0)
                 self.assertEqual(invalid.stdout, b"")
 
+    def test_catalog_budget_covers_the_question_separator_and_filters(self):
+        listing = json.loads(self.export("--catalog-json").stdout)
+        self.assertEqual({row["key"] for row in listing}, set(TOPICS))
+        found = json.loads(self.export("--catalog-json", "--find", "pipes").stdout)
+        self.assertEqual(found, [row for row in listing if row["key"] == "pipes"])
+        room = found[0]["question_units"]
+        self.assertGreater(room, 2)
+        question = "🧪" + "字" * (room - 2)
+        exact = self.export("pipes", "--budget", "--question", question)
+        self.assertEqual(json.loads(exact.stdout)["remaining"], 0)
+        self.assertEqual(json.loads(self.export("--search", "missing-xyz", "--catalog-json").stdout), [])
+        self.assertEqual(self.export("pipes", "--catalog-json").returncode, 2)
+
     def test_search_combines_terms_within_the_same_topic(self):
         terms = ["verify", "VERIFY-ALL.SH"]
         matches = [set(self.export("--search", term).stdout.splitlines()) for term in terms]

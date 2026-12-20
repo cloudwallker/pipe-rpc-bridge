@@ -55,6 +55,24 @@ def search_topics(topics, terms):
     return matches
 
 
+def prompt(heading, lines=None):
+    excerpt = read_section(heading, lines)
+    return f"Pipe RPC Bridge · {heading.lstrip('# ')}\n来源：{SOURCE}\n\n{excerpt}\n"
+
+
+def catalog(topics):
+    """Budget for the question itself, including the prompt separator in the cost."""
+    lines = HANDBOOK.read_text(encoding="utf-8").splitlines()
+    entries = []
+    for key, heading in topics.items():
+        text = prompt(heading, lines)
+        used = len(text.encode("utf-16-le")) // 2
+        extra = len("\n问题：\n".encode("utf-16-le")) // 2
+        entries.append({"key": key, "title": heading.lstrip("# "), "used": used,
+                        "question_units": MAX_UNITS - used - extra})
+    return entries
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     try:
@@ -70,8 +88,9 @@ def main():
     question.add_argument("--question", help="include a question after the excerpt")
     question.add_argument("--question-stdin", action="store_true", help="read a UTF-8 question from stdin")
     parser.add_argument("--budget", action="store_true", help="print the UTF-16 prompt size and remaining capacity as JSON")
+    parser.add_argument("--catalog-json", action="store_true", help="show topic and question budgets as JSON")
     args = parser.parse_args()
-    if args.list or args.find is not None or args.search is not None:
+    if args.list or args.find is not None or args.search is not None or args.catalog_json:
         if args.topic or args.question is not None or args.question_stdin or args.budget:
             parser.error("topic listing takes no topic, question or budget mode")
         if args.search is not None:
@@ -88,16 +107,21 @@ def main():
                 parser.error("--find requires nonblank text")
             topics = {key: title for key, title in topics.items()
                       if term in key.casefold() or term in title.casefold()}
+        if args.catalog_json:
+            try:
+                print(json.dumps(catalog(topics), ensure_ascii=True))
+            except (OSError, ValueError):
+                parser.exit(1, f"Could not build catalog from {SOURCE}.\n")
+            return
         output = "".join(f"{key}\t{heading.lstrip('# ')}\n" for key, heading in topics.items())
     else:
         if not args.topic:
             parser.error("select a topic or use --list")
         heading = topics[args.topic]
         try:
-            excerpt = read_section(heading)
+            output = prompt(heading)
         except (OSError, ValueError):
             parser.exit(1, f"Could not read the {args.topic} section in {SOURCE}.\n")
-        output = f"Pipe RPC Bridge · {heading.lstrip('# ')}\n来源：{SOURCE}\n\n{excerpt}\n"
         if args.question_stdin:
             # A UTF-16 code unit takes at most three UTF-8 bytes. Allow a BOM and final CRLF.
             limit = 3 * MAX_UNITS + 5

@@ -87,3 +87,5 @@ python scripts/project-context.py overview --budget
 ```console
 python scripts/project-context.py --search verify --search verify-all.sh
 ```
+
+运行 `python scripts/project-context.py --catalog-json` 可查看各节主题键、标题、提示词长度及提问余量 `question_units`。余量按 UTF-16 代码单元计算，已扣除问题分隔符与末尾换行，可配合 `--find` 或多个 `--search` 筛选。

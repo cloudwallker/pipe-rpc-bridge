@@ -87,3 +87,5 @@ Repeat `--search` to require every term in a single topic. Each term may match i
 ```console
 python scripts/project-context.py --search verify --search verify-all.sh
 ```
+
+Use `python scripts/project-context.py --catalog-json` to plan a question offline. Each entry contains the key, title, prompt size and `question_units` left after the question separator and final newline, measured in UTF-16 units. Combine with `--find` or repeated `--search` to narrow the list.
